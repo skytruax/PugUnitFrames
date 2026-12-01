@@ -34,6 +34,10 @@ test("a fresh install starts with the author's own settings, and its frames are 
 	assertTrue(units.target.castLocked, "grey orange for a cast that cannot be interrupted: the target")
 	assertTrue(units.focus.castLocked, "and the focus")
 	assertFalse(units.player.castLocked)
+	assertTrue(units.player.combat, "the in-combat mark: on where the other marks start on")
+	assertTrue(units.party.combat)
+	assertFalse(units.raid.combat, "and off on the raid")
+	assertTrue(units.raid.hideParty, "in a raid the party frames step aside for the raid frames")
 	assertAlmostEquals(1.15, PugUnitFrames_player:GetScale(), 0.001)
 	assertAlmostEquals(units.player.width, PugUnitFrames_player:GetWidth(), 0.01)
 	local party = PugUnitFrames_party
@@ -56,7 +60,7 @@ local BENCH = {
 	focus = { scale = 1, x = -306, y = -130 },
 	pet = { x = -406, y = -219 },
 	party = { scale = 1, castbar = false, castHeight = 10, healthText = "short", level = false, mirror = false, x = -468, y = 160 },
-	raid = { enabled = true, x = -468, y = 250 },
+	raid = { enabled = true, combat = true, x = -468, y = 250 },
 }
 
 test("the settings the other test files are written against are put in place", function()

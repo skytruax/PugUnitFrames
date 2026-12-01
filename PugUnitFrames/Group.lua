@@ -43,6 +43,20 @@ function Group.Get(kind)
 	return headers[kind]
 end
 
+-- The game's group header shows a party's header in a raid as well: the player's own five.
+-- With the raid frames on, those five stand on the screen twice. So while the raid frames are
+-- on and say so ("hideParty", on as they start), the party's header is shown and hidden by the
+-- game by this rule, which it follows in the middle of a fight too: away while in a raid.
+local NOT_IN_A_RAID = "[group:raid] hide; show"
+
+local function Rule(kind, cfg)
+	local raid = ns.db.units.raid
+	if kind == "party" and cfg.enabled and raid.enabled and raid.hideParty then
+		return NOT_IN_A_RAID
+	end
+	return nil
+end
+
 -- Called by the button template as a header makes a button, which can be in the middle of a
 -- fight: nothing here may touch the button itself, only draw on it. The header gives the button
 -- its unit afterwards, and again whenever the roster changes; Frame.lua follows that attribute.
@@ -171,7 +185,18 @@ local function Configure(header, kind)
 	header:SetPoint(Corner(cfg), UIParent, "CENTER", cfg.x / scale, cfg.y / scale)
 	header:SetScale(scale)
 	header.sizedFor = scale
-	if cfg.enabled then
+
+	local rule = Rule(kind, cfg)
+	if header.rule and header.rule ~= rule then
+		UnregisterStateDriver(header, "visibility")
+		header:SetAttribute("statehidden", nil) -- what the rule last left on it
+	end
+	header.rule = rule
+	if rule then
+		-- The game shows or hides it now, and from here on. It is told again each time: that is
+		-- also what brings the header back after it was hidden above.
+		RegisterStateDriver(header, "visibility", rule)
+	elseif cfg.enabled then
 		header:Show()
 	end
 end

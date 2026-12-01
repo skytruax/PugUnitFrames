@@ -1170,10 +1170,11 @@ function UnregisterUnitWatch(frame)
 	M.watched[frame] = nil
 end
 
--- A frame shown and hidden by a rule, written as macro conditions. This model knows the one rule
+-- A frame shown and hidden by a rule, written as macro conditions. This model knows the rules
 -- the addon uses.
 local RULES = {
 	["[group] hide; show"] = function() return M.partySize == 0 and M.raidSize == 0 end,
+	["[group:raid] hide; show"] = function() return M.raidSize == 0 end,
 }
 
 local function FollowRule(frame)
@@ -1215,20 +1216,19 @@ end
 -- The units a header shows, in order.
 local function HeaderUnits(header)
 	local units = {}
-	if M.raidSize > 0 then
-		if header:GetAttribute("showRaid") then
-			for index = 1, M.raidSize do
-				units[#units + 1] = "raid" .. index
-			end
+	-- As the game's SecureGroupHeaders.lua decides it: in a raid, a header that shows raids
+	-- lists the raid. One that does not, but shows parties, lists the player's own party, in a
+	-- raid as much as out of one (M.partySize is the others in it either way).
+	if M.raidSize > 0 and header:GetAttribute("showRaid") then
+		for index = 1, M.raidSize do
+			units[#units + 1] = "raid" .. index
 		end
-	elseif M.partySize > 0 then
-		if header:GetAttribute("showParty") then
-			if header:GetAttribute("showPlayer") then
-				units[#units + 1] = "player"
-			end
-			for index = 1, M.partySize do
-				units[#units + 1] = "party" .. index
-			end
+	elseif (M.raidSize > 0 or M.partySize > 0) and header:GetAttribute("showParty") then
+		if header:GetAttribute("showPlayer") then
+			units[#units + 1] = "player"
+		end
+		for index = 1, M.partySize do
+			units[#units + 1] = "party" .. index
 		end
 	elseif header:GetAttribute("showSolo") then
 		units[#units + 1] = "player"

@@ -34,7 +34,7 @@ local SETTING_LABELS = {
 	castLocked = "Grey orange if uninterruptible",
 	threat = "Outline when attacked", range = "Fade when out of range", heals = "Healing on its way",
 	absorbs = "Shields on the health bar",
-	marks = "Marks (raid icon, combat, ready check)", dispel = "Light up debuffs I can remove",
+	marks = "Marks (raid icon, ready check)", combat = "Combat and resting mark", dispel = "Light up debuffs I can remove",
 	leader = "Leader's mark", role = "Role mark (tank, healer, damage)", pvp = "PvP flag",
 	elite = "Dragon on elites and rares", quest = "Questie's icon on quest creatures",
 	happiness = "Pet's mood", highlight = "Outline the one I have targeted",
@@ -43,6 +43,7 @@ local SETTING_LABELS = {
 	byRole = "Tanks first, then healers",
 	perColumn = "Members per column", columnGrowth = "Columns go", columnSpacing = "Gap between columns",
 	scaleSmall = "Size with up to 10 players", scaleMid = "Size with up to 20 players",
+	hideParty = "Hide the party frames in a raid",
 }
 
 -- The sections a frame's settings are shown in (Defaults.UNIT_SECTIONS).

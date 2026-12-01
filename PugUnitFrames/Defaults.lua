@@ -109,7 +109,8 @@ Defaults.UNIT_SPEC = {
 	range = Bool(),                   -- fade a group member who is out of range
 	heals = Bool(),                   -- healing on its way, past the end of the health bar
 	absorbs = Bool(),                 -- shields that soak up damage, drawn after the health as healing on its way is
-	marks = Bool(),                   -- raid mark, resting, in combat, ready check, resurrection
+	marks = Bool(),                   -- raid mark, ready check, resurrection
+	combat = Bool(),                  -- in combat, and on the player's frame resting (part of "marks" up to 0.3.5)
 	leader = Bool(),                  -- the group leader's mark
 	role = Bool(),                    -- tank, healer or damage
 	pvp = Bool(),                     -- a flag on someone marked for fighting other players
@@ -133,6 +134,7 @@ Defaults.UNIT_SPEC = {
 	columnSpacing = Number(0, 60, 1),
 	scaleSmall = Number(0.5, 2, 0.05), -- raid: how much larger the frames are with up to 10 players
 	scaleMid = Number(0.5, 2, 0.05),   -- raid: ... with up to 20
+	hideParty = Bool(),                -- raid: while in a raid the party frames step aside for these
 }
 
 -- The options page shows a frame's settings a section at a time, in this order (it has the
@@ -141,6 +143,7 @@ Defaults.UNIT_SECTIONS = {
 	{ key = "frame", keys = {
 		"enabled", "width", "height", "scale", "calm", "hideInGroup",
 		"growth", "spacing", "showPlayer", "showSolo", "byRole", "perColumn", "columnGrowth", "columnSpacing", "scaleSmall", "scaleMid",
+		"hideParty",
 	} },
 	{ key = "bars", keys = {
 		"color", "invert", "fill", "powerHeight", "hideNoPower", "heals", "absorbs", "castbar", "castHeight", "castLocked", "points", "totems",
@@ -149,7 +152,7 @@ Defaults.UNIT_SECTIONS = {
 		"name", "surname", "level", "levelBadge", "healthText", "powerText", "portrait", "mirror",
 	} },
 	{ key = "marks", keys = {
-		"marks", "leader", "role", "pvp", "elite", "quest", "happiness", "threat", "range", "highlight", "dispel",
+		"marks", "combat", "leader", "role", "pvp", "elite", "quest", "happiness", "threat", "range", "highlight", "dispel",
 	} },
 	{ key = "icons", keys = {
 		"buffs", "buffSide", "myBuffs", "debuffs", "debuffSide", "myDebuffs", "auraSize", "auraPerRow",
@@ -179,7 +182,7 @@ Defaults.UNITS = {
 		enabled = true, x = -290, y = -210, width = 232, height = 46, scale = 1.15, powerHeight = 12,
 		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "left",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above",
-		castbar = true, castHeight = 20, castLocked = false, threat = true, heals = true, marks = true, totems = true,
+		castbar = true, castHeight = 20, castLocked = false, threat = true, heals = true, marks = true, combat = true, totems = true,
 		leader = false, role = false, pvp = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, calm = 1, hideInGroup = false,
 	},
@@ -187,7 +190,7 @@ Defaults.UNITS = {
 		enabled = true, x = 290, y = -210, width = 232, height = 46, scale = 1.15, powerHeight = 12,
 		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "right",
 		buffs = 6, debuffs = 18, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above",
-		castbar = true, castHeight = 20, castLocked = true, marks = false, points = true,
+		castbar = true, castHeight = 20, castLocked = true, marks = false, combat = false, points = true,
 		leader = false, role = false, pvp = false, elite = true, quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
@@ -195,14 +198,14 @@ Defaults.UNITS = {
 		enabled = true, x = 504, y = -219, width = 140, height = 28, scale = 1, powerHeight = 4,
 		color = "class", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below",
-		marks = true, leader = false, role = false, pvp = false, elite = true, quest = true,
+		marks = true, combat = true, leader = false, role = false, pvp = false, elite = true, quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	focus = {
 		enabled = true, x = -250, y = -125, width = 200, height = 40, scale = 1.3, powerHeight = 6,
 		color = "class", healthText = "percent", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "left",
 		buffs = 0, debuffs = 6, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "above",
-		castbar = true, castHeight = 12, castLocked = true, marks = true,
+		castbar = true, castHeight = 12, castLocked = true, marks = true, combat = true,
 		leader = false, role = false, pvp = false, elite = true, quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
@@ -210,14 +213,14 @@ Defaults.UNITS = {
 		enabled = true, x = -496, y = -219, width = 124, height = 28, scale = 1, powerHeight = 4,
 		color = "reaction", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below",
-		castbar = false, castHeight = 10, castLocked = false, threat = true, heals = true, marks = false,
+		castbar = false, castHeight = 10, castLocked = false, threat = true, heals = true, marks = false, combat = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, calm = 1, happiness = true,
 	},
 	party = {
 		enabled = true, x = -671, y = 330, width = 200, height = 40, scale = 1.2, powerHeight = 6,
 		color = "class", healthText = "value", powerText = "none", name = true, surname = true, level = true, levelBadge = false, portrait = "left",
 		buffs = 8, debuffs = 4, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "right",
-		castbar = true, castHeight = 13, castLocked = false, threat = true, range = true, heals = true, marks = true, dispel = true,
+		castbar = true, castHeight = 13, castLocked = false, threat = true, range = true, heals = true, marks = true, combat = true, dispel = true,
 		leader = false, role = false, pvp = false,
 		growth = "down", spacing = 12, showPlayer = false, showSolo = false,
 		invert = false, fill = "right", mirror = true, myBuffs = false, absorbs = true, highlight = true, byRole = false,
@@ -226,10 +229,10 @@ Defaults.UNITS = {
 		enabled = false, x = -640, y = 250, width = 82, height = 40, scale = 1, powerHeight = 3,
 		color = "class", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
 		buffs = 0, debuffs = 2, myDebuffs = false, auraSize = 15, auraPerRow = 2, buffSide = "inside", debuffSide = "inside",
-		threat = true, range = true, heals = true, marks = true, dispel = true,
+		threat = true, range = true, heals = true, marks = true, combat = false, dispel = true,
 		leader = false, role = false, pvp = false,
 		growth = "down", spacing = 4, perColumn = 5, columnGrowth = "right", columnSpacing = 6,
-		scaleSmall = 1.3, scaleMid = 1.15,
+		scaleSmall = 1.3, scaleMid = 1.15, hideParty = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, highlight = true,
 	},
 }
@@ -254,6 +257,20 @@ local function Fits(spec, value)
 	return false
 end
 Defaults.Fits = Fits
+
+-- A setting that was split off another one. Where a frame's settings do not have it yet, it
+-- takes the other's value: up to 0.3.5 the in-combat mark came and went with "marks", and a
+-- frame keeps it, or stays without it, as it was. (A frame that has neither starts as this
+-- version starts it.)
+local SPLIT_FROM = { combat = "marks" }
+
+local function Inherit(cfg)
+	for key, from in pairs(SPLIT_FROM) do
+		if cfg[key] == nil and type(cfg[from]) == "boolean" then
+			cfg[key] = cfg[from]
+		end
+	end
+end
 
 -- Makes `into` hold exactly the keys of `defaults`, each with a value its spec allows.
 local function Conform(into, defaults, specs)
@@ -428,6 +445,7 @@ function Defaults.Sanitize(profile)
 		if type(units[kind]) ~= "table" then
 			units[kind] = {}
 		end
+		Inherit(units[kind])
 		Conform(units[kind], defaults, Defaults.UNIT_SPEC)
 	end
 	return profile

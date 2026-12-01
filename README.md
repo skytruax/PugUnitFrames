@@ -138,7 +138,8 @@ raid marks, portraits and the elite dragon in them are Blizzard's.</sub>
 The game's own player, target, focus, pet, party and raid frames and its cast bar step aside for the
 ones this addon draws. Each can be kept: Options > AddOns > Pug Unit Frames. The raid frames start
 switched off, so in a raid you have the game's own until you switch these on (Options > Frames >
-Raid > Show this frame).
+Raid > Show this frame). With them on, the party frames step aside while you are in a raid, unless
+you would rather have both ("Hide the party frames in a raid", a setting of the raid frames).
 
 ## Settings
 

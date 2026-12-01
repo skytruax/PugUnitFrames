@@ -93,7 +93,7 @@ local BENCH = {
 		focus = { scale = 1, x = -306, y = -130 },
 		pet = { x = -476, y = -219 },
 		party = { scale = 1, castbar = false, castHeight = 10, healthText = "short", level = false, mirror = false, x = -620, y = 160 },
-		raid = { enabled = true, x = -640, y = 250 },
+		raid = { enabled = true, combat = true, x = -640, y = 250 },
 	},
 }
 
@@ -142,6 +142,20 @@ local function Raid(count)
 		M.SetUnit("raid" .. index, index <= count and Friend(index) or nil)
 	end
 	M.RosterChanged()
+end
+
+-- Puts the player in a raid of `count`, with `own` others in the player's own party of it. The
+-- game then shows and hides what it shows and hides by a rule.
+local function RaidWithParty(count, own)
+	M.raidSize, M.partySize = count, own
+	for index = 1, 40 do
+		M.SetUnit("raid" .. index, index <= count and Friend(index) or nil)
+	end
+	for index = 1, 4 do
+		M.SetUnit("party" .. index, index <= own and Friend(index) or nil)
+	end
+	M.RosterChanged()
+	M.UpdateUnitWatch()
 end
 
 local function Target(fields)
@@ -503,6 +517,160 @@ Test("leader, combat and resting marks follow the game", function()
 	M.units.player.combat = true
 	M.Fire("UNIT_FLAGS", "player")
 	Equal(ns.ART .. "Mark-Combat", marks.state.texture, "combat outranks resting")
+end)
+
+Test("the in-combat mark has a switch of its own, apart from the other marks", function()
+	local ns = Login() -- the bench has it on for the raid, as it was up to 0.3.5
+	Raid(3)
+	local marks = ns.Group.Get("raid"):GetAttribute("child1").marks
+	M.units.raid1.combat = true
+	M.Fire("UNIT_FLAGS", "raid1")
+	True(marks.state:IsShown(), "a raid member in a fight is marked")
+	Equal(ns.ART .. "Mark-Combat", marks.state.texture)
+
+	ns.db.units.raid.combat = false
+	ns.Refresh()
+	False(marks.state:IsShown(), "switched off: no mark")
+	M.Fire("UNIT_FLAGS", "raid1")
+	M.Fire("PLAYER_REGEN_DISABLED")
+	False(marks.state:IsShown(), "whatever the fight does")
+	True(marks.has.raid, "the raid mark and the ready check are still there")
+	True(marks.has.center)
+	True(marks.holder:IsShown())
+
+	-- It without the other marks.
+	ns.db.units.raid.marks, ns.db.units.raid.combat = false, true
+	ns.Refresh()
+	True(marks.state:IsShown(), "the in-combat mark alone")
+	False(marks.has.raid)
+	False(marks.raid:IsShown())
+
+	-- The player's frame: the same switch is the resting mark's too.
+	local own = PugUnitFrames_player.marks
+	M.resting = true
+	M.Fire("PLAYER_UPDATE_RESTING")
+	True(own.state:IsShown(), "resting")
+	ns.db.units.player.combat = false
+	ns.Refresh()
+	False(own.state:IsShown())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the in-combat mark starts switched off on raid frames, and on wherever the other marks start on", function()
+	PugUnitFramesDB = {}
+	local ns = Login()
+	local units = ns.db.units
+	True(units.player.combat)
+	True(units.party.combat)
+	True(units.focus.combat)
+	True(units.targettarget.combat)
+	False(units.raid.combat, "the whole raid fights at once: a mark on each member says little")
+	False(units.target.combat, "as the target's other marks")
+	False(units.pet.combat)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("settings saved before the in-combat mark had its own switch keep the mark where it was", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = {
+		player = { marks = false }, target = { marks = true }, party = { marks = true }, raid = { marks = true, enabled = true },
+	} } } }
+	local ns = Login()
+	local units = ns.db.units
+	False(units.player.combat, "marks were off there: no in-combat mark arrives with the update")
+	True(units.raid.combat, "they were on for the raid: the mark stays until it is switched off")
+	True(units.party.combat)
+	True(units.target.combat, "also on a frame where this version starts it switched off")
+
+	-- Pasted settings from an older version are brought along the same way.
+	local old = CopyTable(ns.db)
+	for _, cfg in pairs(old.units) do
+		cfg.combat = nil
+	end
+	old.units.focus.marks = false
+	local settings = ns.Profiles.Import(ns.Profiles.Export(old))
+	True(settings ~= nil, "the text is read")
+	False(settings.units.focus.combat, "off with the marks it was part of")
+	True(settings.units.raid.combat)
+	-- And once a frame has the setting, it is its own: marks switched off later leave it alone.
+	units.party.marks = false
+	local again = ns.Profiles.Import(ns.Profiles.Export(ns.db))
+	True(again.units.party.combat)
+	False(again.units.party.marks)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("in a raid the party frames step aside for the raid frames, and come back with the party", function()
+	local ns = Login() -- the bench has the raid frames on
+	True(ns.db.units.raid.hideParty, "a setting of the raid frames, on as it starts, also in settings saved before it")
+	local party, raid = PugUnitFrames_party, PugUnitFrames_raid
+	Party(2)
+	M.UpdateUnitWatch()
+	True(party:IsShown(), "a party of three: the party frames")
+	True(PartyButton(ns, 2):IsVisible())
+	RaidWithParty(10, 2)
+	False(party:IsShown(), "in a raid they step aside")
+	False(PartyButton(ns, 1):IsVisible())
+	True(raid:GetAttribute("child10"):IsVisible(), "the raid frames have everyone, the player's own party among them")
+	Party(2)
+	M.UpdateUnitWatch()
+	True(party:IsShown(), "the raid is over: back")
+	Equal("party1", PartyButton(ns, 1):GetAttribute("unit"))
+	True(PartyButton(ns, 1):IsVisible())
+	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the party frames stay in a raid where that is wanted, and where the raid frames are off", function()
+	local ns = Login()
+	local party = PugUnitFrames_party
+	ns.db.units.raid.hideParty = false
+	ns.Refresh()
+	Equal(nil, M.driven[party], "switched off: no rule on the party frames")
+	RaidWithParty(10, 2)
+	True(party:IsShown(), "both stand in a raid")
+	Equal("party1", PartyButton(ns, 1):GetAttribute("unit"), "the game lists the player's own party of the raid")
+	True(PartyButton(ns, 2):IsVisible())
+
+	ns.db.units.raid.hideParty = true
+	ns.Refresh()
+	False(party:IsShown(), "switched on while in a raid: away at once")
+
+	-- Without raid frames of ours the party frames are all this addon shows of the group.
+	ns.db.units.raid.enabled = false
+	ns.Refresh()
+	True(party:IsShown(), "so they stay")
+	True(PartyButton(ns, 1):IsVisible())
+	False(PugUnitFrames_raid:IsShown())
+	Equal(nil, M.driven[party], "and the rule is taken off them")
+	Equal(nil, party:GetAttribute("statehidden"))
+
+	-- Party frames that are switched off are not brought back by any of it.
+	ns.db.units.raid.enabled, ns.db.units.party.enabled = true, false
+	ns.Refresh()
+	False(party:IsShown())
+	Equal(nil, M.driven[party])
+	Party(2)
+	M.UpdateUnitWatch()
+	False(party:IsShown(), "out of the raid too")
+	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the party frames step aside when a raid forms in the middle of a fight", function()
+	local ns = Login()
+	Party(2)
+	M.UpdateUnitWatch()
+	M.SetCombat(true)
+	RaidWithParty(10, 2)
+	False(PugUnitFrames_party:IsShown(), "the game hides them itself, fight or no fight")
+	True(PugUnitFrames_raid:GetAttribute("child10"):IsVisible())
+	Party(2)
+	M.UpdateUnitWatch()
+	True(PugUnitFrames_party:IsShown(), "and brings them back")
+	True(PartyButton(ns, 2):IsVisible())
+	Equal(0, #M.blocked, "nothing of this addon's touched a protected frame")
+	M.SetCombat(false)
+	Equal(0, #ns.GetProblems())
 end)
 
 Test("a ready check shows each answer, and a resurrection on its way shows too", function()
@@ -1765,6 +1933,20 @@ Test("the frames page shows each kind of frame the controls it has, and they wor
 	Equal(false, ns.db.units.target.castLocked, "switched off with a click")
 	page.tabs.raid:Click()
 	False(page.controls.castLocked:IsShown(), "and none on the raid, which has no cast bars")
+	-- The raid's own: the party frames step aside in a raid; and the in-combat mark's switch.
+	page.sections.frame:Click()
+	True(page.controls.hideParty:IsShown(), "on the raid")
+	page.controls.hideParty:SetChecked(false)
+	page.controls.hideParty:Click()
+	Equal(false, ns.db.units.raid.hideParty)
+	page.sections.marks:Click()
+	True(page.controls.combat:IsShown(), "the in-combat mark has its switch")
+	page.controls.combat:SetChecked(false)
+	page.controls.combat:Click()
+	Equal(false, ns.db.units.raid.combat)
+	page.tabs.party:Click()
+	page.sections.frame:Click()
+	False(page.controls.hideParty:IsShown(), "the party has no such setting: it is the raid frames that take its place")
 	-- Every setting is on exactly one section.
 	local seen = {}
 	for _, section in ipairs(ns.Defaults.UNIT_SECTIONS) do
@@ -3556,12 +3738,12 @@ Test("the leader's mark, the role and the flag start switched off, and the marks
 	Near(small * 2.5 + 4, marks.role.anchors[1][4], "the role third")
 
 	-- Each switch stands alone: with the other marks off, the leader's is still there.
-	cfg.marks, cfg.role, cfg.pvp = false, false, false
+	cfg.marks, cfg.combat, cfg.role, cfg.pvp = false, false, false, false
 	ns.Refresh()
 	M.units.player.raidMark = 8
 	M.Fire("RAID_TARGET_UPDATE")
 	False(marks.raid:IsShown(), "raid marks are off")
-	False(marks.state:IsShown())
+	False(marks.state:IsShown(), "and the in-combat mark")
 	True(marks.leader:IsShown())
 	Equal(1, marks.leader.alpha)
 	Equal(0, #ns.GetProblems())

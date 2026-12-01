@@ -1,9 +1,11 @@
 local ADDON, ns = ...
 
--- Small marks on the plate: the raid mark, resting, in combat, a resurrection on its way and the
--- answer to a ready check; and, for those who want them, the group leader's mark, the part
--- someone plays in the group (tank, healer, damage) and a flag for someone marked for fighting
--- other players. Those three start switched off: each has its own setting.
+-- Small marks on the plate: the raid mark, a resurrection on its way and the answer to a ready
+-- check ("marks"); in combat, and on the player's own frame resting ("combat", a setting of its
+-- own since 0.3.6: on a raid frame it says little, the whole raid fights at once, and it starts
+-- switched off there); and, for those who want them, the group leader's mark, the part someone
+-- plays in the group (tank, healer, damage) and a flag for someone marked for fighting other
+-- players. Those three start switched off: each has its own setting.
 local Frame, Sealed = ns.Frame, ns.Sealed
 
 local Marks = { name = "Marks" }
@@ -27,7 +29,7 @@ local SIDE = { Alliance = { 0.36, 0.58, 0.96 }, Horde = { 0.90, 0.26, 0.21 } }
 local NO_SIDE = { 0.95, 0.74, 0.25 }
 
 function Marks.Wanted(cfg)
-	return cfg.marks or cfg.leader or cfg.role or cfg.pvp or false
+	return cfg.marks or cfg.combat or cfg.leader or cfg.role or cfg.pvp or false
 end
 
 function Marks.Create(frame)
@@ -67,7 +69,7 @@ function Marks.Layout(frame, cfg, on)
 
 	-- Which marks this frame has. One it has not stays hidden and is never looked up.
 	local has = {
-		raid = cfg.marks or false, state = cfg.marks or false, center = cfg.marks or false,
+		raid = cfg.marks or false, state = cfg.combat or false, center = cfg.marks or false,
 		leader = cfg.leader or false, role = cfg.role or false, pvp = cfg.pvp or false,
 	}
 	marks.has = has

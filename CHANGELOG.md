@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.6
+
+New, both asked for by a player:
+
+- **In a raid, the party frames step aside for the raid frames.** With the raid frames switched on, your own party of five went on standing beside them in a raid, so those five were on the screen twice. While you are in a raid the party frames are now put away, and they come back when the raid is over, in the middle of a fight too. "Hide the party frames in a raid" is a setting of the raid frames (Options > Frames > Raid > Frame) and starts switched on, also for settings you already have: if you have the raid frames on and liked your party frames beside them in a raid, switch it off. With the raid frames switched off nothing changes: the party frames stay in a raid as before.
+- **The in-combat mark has a switch of its own**: "Combat and resting mark" (Options > Frames > Marks), frame by frame. Until now it came and went with the raid icon and the ready check. Your frames keep it wherever they have it, so on raid frames it is yours to switch off if a mark on every member of a fighting raid is more than you want. New settings start with it switched off there.
+
 ## v0.3.5
 
 New:
