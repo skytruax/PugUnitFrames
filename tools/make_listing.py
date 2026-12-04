@@ -794,7 +794,7 @@ def groups():
         (PARTY[0], dict(), "Being attacked", "an outline, amber to red"),
         (PARTY[1], dict(share=0.55, health="1705", heal=0.22, absorb=0.14), "Healing on its way, a shield", "each drawn past the end of the health"),
         (PARTY[2], dict(share=0.80, health="2880", heal=0.0, auras=[("Viper Sting", "poison")]), "A debuff you can remove",
-         "the frame lights up in its colour"),
+         "the frame lights up in its color"),
         (PARTY[3], dict(), "Out of range", "the frame fades"),
     ]
     for index, (member, extra, title, sub) in enumerate(told):
@@ -831,34 +831,40 @@ def combat():
     top = 640
     small_caps(canvas, (left, top - round(51 * k) - 22), "Debuffs rimmed by kind, its buffs above them")
     bottom = target_frame(canvas, left, top, k, cast=("Enrage", 0.48, "Enrage"), shield=True, locked=True, threat=True)
-    small_caps(canvas, (left, bottom + 34), "Grey orange, and a shield: it cannot be interrupted")
+    small_caps(canvas, (left, bottom + 34), "Gray orange, and a shield: it cannot be interrupted")
     small_caps(canvas, (left, bottom + 72), "The red outline: it is on you", THREAT_TEXT)
     return canvas
 
 
 def auras():
     canvas = slide([("Buffs, debuffs ", WHITE), ("and cast bars.", GOLD)],
-                   "Icons with time left and stacks, rimmed in the colour of their kind. Above, below, beside, or on the frame.")
+                   "Icons with time left and stacks, rimmed in the color of their kind. Above, below, beside, or on the frame.")
     top = (70, 330, 1850, 650)
-    card(canvas, top, "Debuffs wear the colour of their kind", "on your target, only your own if you like")
+    card(canvas, top, "Debuffs wear the color of their kind", "and your class's own buff is gray and blinks while it is missing")
+    # The last two are the player's own class buff: on, and missing (a reminder, gray; in the
+    # game it blinks).
     kinds = [("magic", "Magic", "Frost Nova"), ("curse", "Curse", "Curse of Agony"), ("disease", "Disease", "Devouring Plague"),
-             ("poison", "Poison", "Deadly Poison"), ("none", "Other", "Rend"), (None, "A buff", "Arcane Intellect")]
-    size, step = 132, 268
+             ("poison", "Poison", "Deadly Poison"), ("none", "Other", "Rend"), (None, "A buff", "Arcane Intellect"),
+             ("missing", "Missing", "Arcane Intellect")]
+    size, step = 132, 236
     x0 = round((top[0] + top[2]) / 2 - ((len(kinds) - 1) * step + size) / 2)
     for index, (kind, name, spell) in enumerate(kinds):
         x = x0 + index * step
         shadow_under(canvas, (x, 424, x + size, 424 + size), blur=12, drop=7, strength=0.5)
-        icon = tile(size, spell, KIND[kind] if kind else None)
+        icon = tile(size, spell, KIND[kind] if kind and kind != "missing" else None)
         if kind == "poison":
             label(icon, (size - 8, size - 26), "3", 42, anchor="rm")
+        if kind == "missing":
+            gray = Image.merge("RGBA", [icon.convert("L")] * 3 + [icon.getchannel("A")])
+            icon = Image.blend(Image.new("RGBA", icon.size, SLATE["edge"]), gray, 0.62)
         canvas.alpha_composite(icon, (x, 424))
-        brand.text(canvas, (x + size / 2, 600), name, 28, WHITE, "Bold")
+        brand.text(canvas, (x + size / 2, 600), name, 28, SOFT if kind == "missing" else WHITE, "Bold")
 
     casts = (70, 680, 950, 1000)
     card(canvas, casts, "Cast bars", "player, target, focus, pet, party")
     k = 2.05
     rows = [("Holy Light", 0.62, "Holy Light", False, False, "a cast fills, a channel drains"),
-            ("Enrage", 0.44, "Enrage", True, False, "grey orange: uninterruptible"),
+            ("Enrage", 0.44, "Enrage", True, False, "gray orange: uninterruptible"),
             ("Frostbolt", 0.7, "Frostbolt", False, True, "a moment in red")]
     for index, (spell, done, icon, shield, interrupted, told) in enumerate(rows):
         y = 778 + index * 70
@@ -882,7 +888,7 @@ def auras():
 
 def looks():
     canvas = slide([("Three looks. ", WHITE), ("Three textures.", GOLD)],
-                   "Slate, Night and Hearth, with smooth, flat or glass bars: all drawn for this addon. Colour by class, by foe, or by health.")
+                   "Slate, Night and Hearth, with smooth, flat or glass bars: all drawn for this addon. Color by class, by foe, or by health.")
     k = 2.2
     textures = [("Bar-Smooth", "Smooth"), ("Bar-Flat", "Flat"), ("Bar-Glass", "Glass")]
     people = [("PALADIN", "Halla", "Brightmoor", "human-female", 0.71, "MANA", 0.58, "3550", "2310"),
@@ -902,7 +908,7 @@ def looks():
 
 def arrange():
     canvas = slide([("Unlock, drag, ", WHITE), ("done.", GOLD)],
-                   "A green handle appears on every frame. Sizes, colours, texts and icons are in the options, frame by frame.")
+                   "A green handle appears on every frame. Sizes, colors, texts and icons are in the options, frame by frame.")
     box = (70, 330, 1180, 1000)
     card(canvas, box, "Every frame gets a handle", "/pug unlock")
     sx0, sy0, sx1, sy1 = box[0] + 34, box[1] + 92, box[2] - 34, box[3] - 34

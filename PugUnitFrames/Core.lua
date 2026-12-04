@@ -295,6 +295,7 @@ local function Status()
 		built and (ns.db.locked and L["locked"] or L["unlocked"]) or L["not built yet (waiting for the fight to end)"]))
 	ns.Print(L["Sealed values"] .. ": " .. DescribeSealing() .. ".")
 	ns.Print(L["Font"] .. ": " .. ns.Style.FontStatus() .. ".")
+	ns.Print(L["Buff reminders"] .. ": " .. ns.Elements.Reminders.Status() .. ".")
 	if #problems == 0 then
 		ns.Print(L["No errors recorded."])
 		return

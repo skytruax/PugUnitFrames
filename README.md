@@ -14,7 +14,7 @@
   <a href="https://github.com/skytruax/PugUnitFrames/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/skytruax/PugUnitFrames?label=release&color=d9a441"></a>
   <a href="https://github.com/skytruax/PugUnitFrames/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/skytruax/PugUnitFrames/actions/workflows/tests.yml/badge.svg"></a>
   <img alt="World of Warcraft: Forever 1.60.1" src="https://img.shields.io/badge/WoW%20Forever-1.60.1-3b82c4">
-  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-3fa55b"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3fa55b"></a>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@ LifeCraft, a typeface by Eliot Truelove.</sub></p>
 [PitBull Unit Frames 4.0](https://www.curseforge.com/wow/addons/pitbull-unit-frames-4-0), by
 ckknight, shefkin and nebula169 ([source](https://github.com/nebularg/PitBull4)), is the dog-themed
 unit frames addon a great many of us played with for years, and the credit for the idea belongs to
-them. PitBull has not come to Forever, so here is a smaller dog in its honour.
+them. PitBull has not come to Forever, so here is a smaller dog in its honor.
 
 Pug Unit Frames is **not that project** and has nothing to do with its authors. It is a new addon,
 written from scratch, with none of PitBull's code or art in it. Until version 0.2 it was called
@@ -62,14 +62,14 @@ error it caught: please open an issue with that text.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="curseforge/web/02-frames.jpg" alt="A game screen with all seven frames labelled: raid, party, focus, pet, player, target, target of target">
+      <img src="curseforge/web/02-frames.jpg" alt="A game screen with all seven frames labeled: raid, party, focus, pet, player, target, target of target">
       <b>Seven frames, yours to arrange.</b> Player, target, target of target, focus, pet, party,
       and raid for 10, 20 or 40. Each can be switched off, sized, scaled and moved on its own.
     </td>
     <td width="50%" valign="top">
       <img src="curseforge/web/03-groups.jpg" alt="Party frames with a threat outline, incoming heal, removable debuff and range fade, beside a raid of twenty">
       <b>Your group, at a glance.</b> An outline on whoever is being attacked, healing on its way
-      past the end of the bar, a frame lit in the colour of a debuff you can remove, and members
+      past the end of the bar, a frame lit in the color of a debuff you can remove, and members
       out of range faded.
     </td>
   </tr>
@@ -82,8 +82,8 @@ error it caught: please open an issue with that text.
     <td width="50%" valign="top">
       <img src="curseforge/web/05-auras.jpg" alt="Debuff icons rimmed by kind, three cast bars, and the four places icons can go">
       <b>Buffs, debuffs and cast bars.</b> Icons with time left and stacks, debuffs rimmed in the
-      colour of their kind, on the target only your own if you like. Cast bars with a shield on a
-      cast that cannot be interrupted, which on the target and the focus is a grey orange and not
+      color of their kind, on the target only your own if you like. Cast bars with a shield on a
+      cast that cannot be interrupted, which on the target and the focus is a gray orange and not
       the cast's gold, and a moment of red when a cast is interrupted.
     </td>
   </tr>
@@ -92,7 +92,7 @@ error it caught: please open an issue with that text.
       <img src="curseforge/web/06-looks.jpg" alt="The same frames in the themes Slate, Night and Hearth, with smooth, flat and glass bars">
       <b>Three looks, three textures.</b> Slate, Night and Hearth, all drawn for this addon, lettered
       in Inter (which the addon brings with it; the game's own font is one setting away), with a
-      soft shadow under every plate if you like one. Health coloured by class, by friend or foe, by
+      soft shadow under every plate if you like one. Health colored by class, by friend or foe, by
       how much is left, or plain; numbers exact, short, as a percentage, or as what is missing.
     </td>
     <td width="50%" valign="top">
@@ -116,8 +116,10 @@ the bar when there is more shield than room; combo points on the target for rogu
 druids, a druid's mana under the form's bar, a hunter's pet's mood, and totems under the player for
 shamans, sent away with a right click; party frames when you are alone, if you like to see yourself
 there, first or last among them, in order of role if you like; a tank's and a healer's health bar
-each in a colour of their own on party and raid frames, if you switch that on; a player frame that
-fades when nothing is going on; English, German, Spanish and French.
+each in a color of their own on party and raid frames, if you switch that on; a reminder at the
+end of the player frame of the buffs your class keeps up (Arcane Intellect, a blessing, an aspect),
+lit with its time left while the buff is on and gray and blinking while it is not; a player frame
+that fades when nothing is going on; English, German, Spanish and French.
 
 A click on a frame targets the unit, with Shift, Ctrl or Alt held as well, and a right click opens
 its menu. The game's ping key pings whoever a frame shows. Addons that bind spells to clicks on
@@ -255,13 +257,13 @@ them into a git-ignored folder from a [public mirror](https://github.com/Gethe/w
 the game's interface art when the pictures are built (`--placeholders` draws stand-ins instead).
 The addon itself ships no icon: it hands whatever the game names back to the game to draw.
 
-## Licence
+## License
 
 MIT. See [LICENSE](LICENSE).
 
 The addon brings one thing that is not ours: the typeface its frames are lettered in,
 [Inter](https://github.com/rsms/inter) by the Inter Project Authors, under the SIL Open Font
-License 1.1. The font file is unchanged and its licence is beside it
+License 1.1. The font file is unchanged and its license is beside it
 ([PugUnitFrames/Fonts](PugUnitFrames/Fonts)).
 
 The simulator the tests use is a separate project under GPL-3.0

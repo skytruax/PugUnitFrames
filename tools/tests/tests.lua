@@ -4359,3 +4359,449 @@ Test("coming into the world with a target kept, Questie is asked again once it h
 	M.Advance(9)
 	True(icon:IsShown(), "it has now")
 end)
+
+---------------------------------------------------------------------------
+-- Reminders of the player's own class buffs
+---------------------------------------------------------------------------
+local INTELLECT_1, INTELLECT, BRILLIANCE, FROST_ARMOR, ICE_ARMOR = 1459, 10157, 23028, 168, 10220
+local FORTITUDE, INNER_FIRE, DIVINE_SPIRIT = 1243, 588, 14752
+
+local SPELLS = {
+	[INTELLECT_1] = { name = "Arcane Intellect", icon = 135932 }, [INTELLECT] = { name = "Arcane Intellect", icon = 135932 },
+	[BRILLIANCE] = { name = "Arcane Brilliance", icon = 135869 },
+	[FROST_ARMOR] = { name = "Frost Armor", icon = 135843 }, [ICE_ARMOR] = { name = "Ice Armor", icon = 135844 },
+	[FORTITUDE] = { name = "Power Word: Fortitude", icon = 135987 }, [INNER_FIRE] = { name = "Inner Fire", icon = 135926 },
+	[DIVINE_SPIRIT] = { name = "Divine Spirit", icon = 135898 },
+}
+
+-- A player of a class that has such buffs, who knows these spells.
+local function Caster(class, known)
+	Player(class)
+	for spell, facts in pairs(SPELLS) do
+		M.spells[spell] = facts
+	end
+	for _, spell in ipairs(known) do
+		M.knownSpells[spell] = true
+	end
+end
+
+local function Mage(known)
+	Caster("MAGE", known or { INTELLECT_1, INTELLECT, FROST_ARMOR, ICE_ARMOR })
+end
+
+-- The player's buffs, as the game has them: each a spell, cast by the player unless said otherwise.
+local function Buffed(...)
+	local auras = {}
+	for index, spell in ipairs({ ... }) do
+		auras[index] = { id = 900 + index, spell = spell, icon = SPELLS[spell] and SPELLS[spell].icon or 1, helpful = true, length = 1800, mine = true }
+	end
+	M.units.player.auras = auras
+	M.Fire("UNIT_AURA", "player")
+	M.Advance(0)
+end
+
+-- The reminders that are up on a frame, in the order of their places.
+local function Reminders(frame)
+	M.Advance(0)
+	local up = {}
+	for _, spot in ipairs(frame.reminders and frame.reminders.placed or {}) do
+		if spot:IsVisible() then
+			up[#up + 1] = spot
+		end
+	end
+	return up
+end
+
+-- The game's button over a reminder, and the parts the addon gave it.
+local function Cover(frame, spot)
+	local button = M.SlotButton(frame.reminders.host, spot.key)
+	for _, part in ipairs(frame.reminders.parts) do
+		if part.button == button then
+			return button, part
+		end
+	end
+	return button, nil
+end
+
+Test("a class buff that is missing blinks beside the player's frame, and the game covers it while the buff is on", function()
+	Mage()
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_player, ns.db.units.player
+	local spots = Reminders(frame)
+	Equal(2, #spots, "Arcane Intellect and an armor")
+	local intellect, armor = spots[1], spots[2]
+	Equal(135932, intellect.icon.texture, "the spell's own icon")
+	True(intellect.icon.desaturated, "in gray")
+	True(intellect.pulse:IsPlaying(), "and blinking")
+	Equal("BOUNCE", intellect.pulse.looping, "there and back, for as long as it is up")
+	Equal(135844, armor.icon.texture, "of the armors the mage knows, the one that comes first")
+	False(intellect.mouse, "a reminder is not in the mouse's way")
+
+	-- Beside the right end of the plate, one under the other, a plate high together.
+	local holder = frame.reminders.holder
+	Equal(frame.body, holder.anchors[1][2])
+	Equal("TOPRIGHT", holder.anchors[1][3])
+	Equal(4, holder.anchors[1][4])
+	Equal(cfg.auraSize, intellect:GetWidth())
+	Equal(0, intellect.anchors[1][4])
+	Equal(0, intellect.anchors[1][5])
+	Equal(0, armor.anchors[1][4])
+	Equal(-(cfg.auraSize + 2), armor.anchors[1][5])
+
+	local cover, part = Cover(frame, intellect)
+	False(cover:IsShown(), "no buff, so the game shows no button")
+	Equal(intellect, cover.anchors[1][2], "the button lies exactly over the reminder")
+	Equal("ALL", cover.anchors[1][1])
+	True(cover:GetFrameLevel() > intellect:GetFrameLevel(), "and above it")
+	True(part, "with an icon, a sweep and a count of its own")
+
+	M.SetCombat(true)
+	Buffed(INTELLECT)
+	True(cover:IsVisible(), "the buff is on: the game shows its button, in a fight as out of it")
+	True(intellect:IsShown(), "over the reminder, which the addon never takes down itself")
+	Sealed(part.icon.texture, "the icon the game draws")
+	Equal(135932, Value(part.icon.texture))
+	Equal(1800, M.SpanOf(part.cooldown.duration).length, "with the time left")
+	False((Cover(frame, armor)):IsShown(), "the armor is still missing")
+
+	Buffed()
+	False(cover:IsShown(), "dispelled in the fight: the reminder is uncovered again")
+
+	-- Any rank counts, and so does the same buff from someone else, or the group's version of it.
+	M.units.player.auras = { { id = 950, spell = INTELLECT_1, icon = 135932, helpful = true, length = 1800, mine = false } }
+	M.Fire("UNIT_AURA", "player")
+	M.Advance(0)
+	True(cover:IsShown(), "rank 1 from another mage")
+	Buffed(BRILLIANCE)
+	True(cover:IsShown(), "Arcane Brilliance")
+	Buffed(FORTITUDE)
+	False(cover:IsShown(), "another buff is not this one")
+	Buffed(FROST_ARMOR, INTELLECT)
+	True(cover:IsShown())
+	True((Cover(frame, armor)):IsShown(), "both on, both covered")
+
+	Equal(0, M.auraRefusals or 0, "the addon asked the game nothing about an aura")
+	Equal(0, #M.blocked, "and touched no button the game had closed")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("only a buff the player knows a spell of is reminded of, and one learned later joins in", function()
+	Mage({ FROST_ARMOR })
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_player, ns.db.units.player
+	local spots = Reminders(frame)
+	Equal(1, #spots, "a new mage has Frost Armor and no Arcane Intellect yet")
+	Equal(135843, spots[1].icon.texture)
+	Equal(0, spots[1].anchors[1][5], "alone, it has the first place")
+
+	-- What the player knows is looked up when it can have changed, not whenever something is drawn.
+	local asks = M.spellAsks
+	M.Fire("UNIT_AURA", "player")
+	M.Fire("UNIT_HEALTH", "player")
+	M.Advance(5)
+	Equal(asks, M.spellAsks)
+
+	M.SetCombat(true) -- the game's news of it can come in a fight
+	M.knownSpells[INTELLECT_1] = true
+	M.Fire("SPELLS_CHANGED")
+	spots = Reminders(frame)
+	Equal(2, #spots)
+	Equal(135932, spots[1].icon.texture, "Arcane Intellect has the first place")
+	Equal(135843, spots[2].icon.texture)
+	Equal(-(cfg.auraSize + 2), spots[2].anchors[1][5], "and the armor moves down")
+	local cover, part = Cover(frame, spots[1])
+	Equal(spots[1], cover.anchors[1][2], "its cover was made whole, fight or not")
+	True(part and part.count.font, "the count lettered")
+	Equal(0, #M.blocked)
+	M.SetCombat(false)
+
+	M.knownSpells[ICE_ARMOR] = true
+	M.Fire("LEARNED_SPELL_IN_SKILL_LINE", ICE_ARMOR, 6)
+	Equal(135844, Reminders(frame)[2].icon.texture, "with Ice Armor learned, the armor's picture is that one")
+
+	-- A lower plate has room for one in a column: they stand side by side.
+	cfg.auraSize, cfg.height = 30, 30
+	ns.Refresh()
+	spots = Reminders(frame)
+	Equal(30, spots[1]:GetWidth())
+	Equal(32, spots[2].anchors[1][4])
+	Equal(0, spots[2].anchors[1][5])
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a spell the game has no picture for is reminded of with the game's question mark", function()
+	Caster("MAGE", { 13326 }) -- an Arcane Intellect the stand-in has nothing on
+	local ns = Login()
+	local spots = Reminders(PugUnitFrames_player)
+	Equal(1, #spots)
+	Equal("Interface\\Icons\\INV_Misc_QuestionMark", spots[1].icon.texture)
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Buff reminders: 13326."), "and named by its number where it has no name")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a class with no such buffs has no reminders, and nothing is made for it", function()
+	Player("WARRIOR")
+	M.knownSpells[6673] = true -- Battle Shout
+	local ns = Login()
+	Equal(nil, PugUnitFrames_player.reminders)
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Buff reminders: none for this class."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the reminders are a setting of the player's frame: on from the start, also for settings that exist, and off when switched off", function()
+	Mage()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { player = { width = 250 } } } } }
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_player, ns.db.units.player
+	Equal(true, cfg.reminders, "settings from before this version get it switched on")
+	Equal(250, cfg.width, "and keep what they had")
+	Equal(2, #Reminders(frame))
+	for _, kind in ipairs({ "target", "targettarget", "focus", "pet", "party", "raid" }) do
+		Equal(nil, ns.db.units[kind].reminders, kind .. " has no such setting")
+	end
+
+	cfg.reminders = false
+	ns.Refresh()
+	Equal(0, #Reminders(frame), "switched off")
+	False(frame.reminders.holder:IsShown())
+	Buffed(INTELLECT)
+	False((M.SlotButton(frame.reminders.host, "MAGE1")):IsVisible(), "and no cover either")
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Buff reminders: switched off."))
+
+	cfg.reminders = true
+	ns.Refresh()
+	Equal(2, #Reminders(frame), "switched on again: both are back")
+	True((M.SlotButton(frame.reminders.host, "MAGE1")):IsVisible(), "one of them covered")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a player whose settings have the reminders off from the start gets none made", function()
+	Mage()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { player = { reminders = false } } } } }
+	local ns = Login()
+	Equal(nil, PugUnitFrames_player.reminders)
+	Equal(0, M.spellAsks, "and the game is asked nothing")
+end)
+
+Test("the dead are not reminded of their buffs", function()
+	Mage()
+	local ns = Login()
+	local frame = PugUnitFrames_player
+	Equal(2, #Reminders(frame))
+	M.units.player.dead = true
+	M.Fire("PLAYER_DEAD")
+	Equal(0, #Reminders(frame), "every buff goes at once, and nothing blinks at a corpse")
+	M.units.player.dead, M.units.player.ghost = false, true
+	M.Fire("PLAYER_ALIVE") -- released: a ghost
+	Equal(0, #Reminders(frame), "nor at a ghost")
+	M.units.player.ghost = false
+	M.Fire("PLAYER_UNGHOST")
+	local spots = Reminders(frame)
+	Equal(2, #spots, "back among the living, they are up again")
+	True(spots[1].pulse:IsPlaying())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a reminder and its cover are drawn in full, however see-through the frame is", function()
+	Mage()
+	local ns = Login()
+	ns.db.alpha = 0.5
+	ns.db.units.player.calm = 0.4
+	ns.Refresh()
+	local frame = PugUnitFrames_player
+	Buffed(INTELLECT)
+	Near(0.2, M.SeenAlpha(frame.body), "the plate: at half, and fainter still with nothing going on")
+	local spot = Reminders(frame)[1]
+	Near(1, M.SeenAlpha(spot), "the reminder")
+	Near(1, M.SeenAlpha((Cover(frame, spot))), "half a cover would let the reminder blink through a buff that is on")
+end)
+
+Test("icons that stand on the same side start after the reminders", function()
+	Caster("PRIEST", { FORTITUDE, INNER_FIRE })
+	PugUnitFramesDB = { schema = 3, profiles = { Default = CopyTable(BENCH) } }
+	local player = PugUnitFramesDB.profiles.Default.units.player
+	player.debuffs, player.debuffSide = 4, "right"
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_player, ns.db.units.player
+	local container = frame.auras.sides.right.container
+	Equal(2, #Reminders(frame))
+	Equal(4 + cfg.auraSize + 4, container.anchors[1][4], "past the column of reminders and a gap")
+
+	M.knownSpells[DIVINE_SPIRIT] = true
+	M.Fire("SPELLS_CHANGED")
+	local spots = Reminders(frame)
+	Equal(3, #spots, "a third buff starts a second column")
+	Equal(cfg.auraSize + 2, spots[3].anchors[1][4])
+	Equal(0, spots[3].anchors[1][5])
+	Equal(4 + 2 * (cfg.auraSize + 2) - 2 + 4, container.anchors[1][4], "and the icons move out past that one too")
+
+	cfg.reminders = false
+	ns.Refresh()
+	Equal(4, container.anchors[1][4], "without reminders the icons are at the plate's end, as before")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a buff the player no longer knows gives up its place, cover and all", function()
+	Caster("PRIEST", { FORTITUDE, INNER_FIRE, DIVINE_SPIRIT })
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_player, ns.db.units.player
+	local spots = Reminders(frame)
+	Equal(3, #spots)
+	local innerFire, spirit = spots[2], spots[3]
+	Buffed(INNER_FIRE)
+	True((Cover(frame, innerFire)):IsVisible())
+
+	M.knownSpells[INNER_FIRE] = nil -- unlearned, with the buff still on for a while
+	M.Fire("SPELLS_CHANGED")
+	spots = Reminders(frame)
+	Equal(2, #spots)
+	Equal(spirit, spots[2], "the next one moves up")
+	Equal(-(cfg.auraSize + 2), spirit.anchors[1][5], "into its place")
+	False(innerFire:IsVisible(), "the old reminder is gone")
+	False((Cover(frame, innerFire)):IsVisible(), "and its cover with it, though the buff is still on: it would lie over the other's place")
+
+	M.knownSpells[INNER_FIRE] = true
+	M.Fire("SPELLS_CHANGED")
+	Equal(3, #Reminders(frame), "learned again, it is back")
+	True((Cover(frame, innerFire)):IsVisible(), "covered, the buff being on")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a place belongs to its class's buff: nothing made for one class is used for another", function()
+	Mage()
+	local ns = Login()
+	local frame = PugUnitFrames_player
+	local mage = Reminders(frame)
+	Equal(2, #mage)
+	-- A player's class does not change in the game. The simulator's does, and found this out.
+	M.units.player.class = "PRIEST"
+	M.knownSpells[FORTITUDE], M.knownSpells[INNER_FIRE] = true, true
+	M.Fire("SPELLS_CHANGED")
+	local priest = Reminders(frame)
+	Equal(2, #priest)
+	True(priest[1] ~= mage[1] and priest[2] ~= mage[2], "the priest's places are their own")
+	False(mage[1]:IsVisible() or mage[2]:IsVisible(), "and the mage's are put away")
+	Equal(135987, priest[1].icon.texture, "Power Word: Fortitude")
+	Buffed(INTELLECT, INNER_FIRE)
+	False((Cover(frame, mage[1])):IsVisible(), "a mage's buff lights nothing now")
+	False((Cover(frame, priest[1])):IsVisible(), "Fortitude is missing")
+	True((Cover(frame, priest[2])):IsVisible(), "Inner Fire is on, under the priest's own button")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status names the buffs the player is reminded of", function()
+	Mage()
+	local ns = Login()
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Buff reminders: Arcane Intellect, Ice Armor."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status says so when the player knows none of the class's buffs yet", function()
+	Mage({})
+	local ns = Login()
+	Equal(0, #Reminders(PugUnitFrames_player))
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Buff reminders: no spell of this class's buffs known."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("where the game cannot tell auras apart by spell, no reminder is shown and the rest of the frame stands", function()
+	M.noSpellFilters = true
+	Mage()
+	local ns = Login()
+	local frame = PugUnitFrames_player
+	Equal(0, #Reminders(frame), "a reminder without a cover would blink for good")
+	for _, made in ipairs(frame.reminders.under.children) do
+		False(made:IsVisible(), "not even one that was begun")
+	end
+	False(frame.active.Reminders, "the element is left out")
+	True(frame.active.Health and frame.active.CastBar, "the others are there")
+	local problems = ns.GetProblems()
+	Equal(1, #problems, "and the refusal is on the list")
+	True(problems[1].text:find("includeSpellIDs", 1, true), "naming what the game would not take")
+	M.luaErrors = {} -- expected in this scenario
+end)
+
+Test("a cover the game would not take its parts for leaves its reminder unseen", function()
+	M.brokenAuraParts = true
+	Mage()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = CopyTable(BENCH) } }
+	PugUnitFramesDB.profiles.Default.units.target.buffs = 0
+	PugUnitFramesDB.profiles.Default.units.target.debuffs = 0
+	local ns = Login()
+	local frame = PugUnitFrames_player
+	Equal(0, #Reminders(frame), "a cover with no picture covers nothing")
+	True(#ns.GetProblems() > 0, "the refusal is on the list")
+	True(frame.active.Reminders, "and the element stays on, for a buff learned later")
+	M.luaErrors = {} -- expected in this scenario
+end)
+
+Test("the list of class buffs is whole: numbers, none of them twice for a class", function()
+	Player("MAGE")
+	local ns = Login()
+	local buffs = ns.Elements.Reminders.buffs
+	local classes = 0
+	for class, groups in pairs(buffs) do
+		classes = classes + 1
+		True(#groups > 0, class .. " has a buff")
+		local seen = {}
+		for index, spells in ipairs(groups) do
+			True(#spells > 0, class .. " " .. index .. " has spells")
+			for _, spell in ipairs(spells) do
+				True(type(spell) == "number" and spell > 0 and spell == math.floor(spell), class .. ": " .. tostring(spell))
+				False(seen[spell], class .. " lists " .. tostring(spell) .. " twice: one buff would cover two reminders")
+				seen[spell] = true
+			end
+		end
+	end
+	Equal(6, classes)
+	True(buffs.MAGE and buffs.PRIEST and buffs.DRUID and buffs.PALADIN and buffs.WARLOCK and buffs.HUNTER)
+end)
+
+Test("any mix of the settings around them lays the reminders out without an error, in and out of a fight", function()
+	Caster("PRIEST", { FORTITUDE, INNER_FIRE, DIVINE_SPIRIT })
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_player, ns.db.units.player
+	local state = 20261204
+	local function Pick(count)
+		state = (state * 1103515245 + 12345) % 2147483648
+		return math.floor(state / 65536) % count + 1
+	end
+	local heights, sizes, sides = { 16, 24, 34, 46, 80 }, { 10, 15, 22, 30, 44 }, { "below", "above", "right", "left", "inside" }
+	for round = 1, 40 do
+		cfg.height, cfg.auraSize = heights[Pick(#heights)], sizes[Pick(#sizes)]
+		cfg.buffs, cfg.debuffs = Pick(6) - 1, Pick(6) - 1
+		cfg.buffSide, cfg.debuffSide = sides[Pick(#sides)], sides[Pick(#sides)]
+		cfg.reminders = Pick(4) > 1
+		ns.db.alpha = Pick(2) == 1 and 1 or 0.6
+		ns.Refresh()
+		if round % 3 == 0 then
+			M.SetCombat(true)
+			Buffed(Pick(2) == 1 and FORTITUDE or INNER_FIRE)
+			M.knownSpells[DIVINE_SPIRIT] = Pick(2) == 1 or nil
+			M.Fire("SPELLS_CHANGED")
+			M.Advance(1)
+			M.SetCombat(false)
+		end
+		local spots = Reminders(frame)
+		if cfg.reminders then
+			Equal(M.knownSpells[DIVINE_SPIRIT] and 3 or 2, #spots, "round " .. round)
+			for _, spot in ipairs(spots) do
+				local cover = Cover(frame, spot)
+				Equal(spot, cover.anchors[1][2], "round " .. round .. ": every reminder has its cover over it")
+				Equal(cfg.auraSize, spot:GetWidth(), "round " .. round)
+			end
+		else
+			Equal(0, #spots, "round " .. round)
+		end
+		if #ns.GetProblems() > 0 then
+			error("round " .. round .. ": " .. ns.GetProblems()[1].text)
+		end
+		Equal(0, #M.blocked, "round " .. round .. ": nothing refused")
+	end
+end)

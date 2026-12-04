@@ -177,6 +177,41 @@ C_Secrets = {
 }
 
 ---------------------------------------------------------------------------
+-- Spells
+---------------------------------------------------------------------------
+-- M.spells[id] = { name =, icon = }: what the game has on a spell. M.knownSpells[id] = true: the
+-- player knows it. Each rank of a spell is a spell of its own, as on the Forever client.
+M.spells = {}
+M.knownSpells = {}
+M.spellAsks = 0 -- how often the addon asked whether a spell is known
+
+C_SpellBook = {
+	-- SecretArguments = "AllowedWhenUntainted": no sealed spell from addon code.
+	IsSpellKnown = function(spell, bank)
+		Plain("C_SpellBook.IsSpellKnown", spell, bank)
+		assert(type(spell) == "number", "IsSpellKnown needs a spell's number")
+		M.spellAsks = M.spellAsks + 1
+		return M.knownSpells[spell] == true
+	end,
+}
+
+C_Spell = {
+	-- "Returns nothing if spell is not found."
+	GetSpellTexture = function(spell)
+		local known = M.spells[spell]
+		if known and known.icon then
+			return known.icon, known.icon
+		end
+	end,
+	GetSpellName = function(spell)
+		local known = M.spells[spell]
+		if known then
+			return known.name
+		end
+	end,
+}
+
+---------------------------------------------------------------------------
 -- Small globals
 ---------------------------------------------------------------------------
 Enum = {
@@ -623,6 +658,8 @@ function Texture:SetGradient(orientation, low, high)
 	self.gradient = { orientation = orientation, low = { low:GetRGBA() }, high = { high:GetRGBA() } }
 end
 function Texture:SetBlendMode(mode) Plain("SetBlendMode", mode) self.blend = mode end
+-- The picture in gray. SecretArguments = "AllowedWhenTainted".
+function Texture:SetDesaturated(desaturated) self.desaturated = desaturated and true or false end
 function Texture:SetSpriteSheetCell(cell, rows, columns)
 	Plain("SetSpriteSheetCell's rows and columns", rows, columns)
 	self.cell = cell
@@ -764,6 +801,12 @@ end
 function Frame:GetFrameLevel() return self.level end
 function Frame:SetFrameStrata(strata) Guard(self, "SetFrameStrata") Plain("SetFrameStrata", strata) self.strata = strata end
 function Frame:SetClipsChildren(clips) Plain("SetClipsChildren", clips) self.clips = clips end
+-- Drawn at its own opacity alone, whatever its parents' is (M.SeenAlpha works that out).
+function Frame:SetIgnoreParentAlpha(ignore)
+	Plain("SetIgnoreParentAlpha", ignore)
+	assert(type(ignore) == "boolean", "SetIgnoreParentAlpha needs a boolean")
+	self.ignoresParentAlpha = ignore
+end
 function Frame:EnableMouse(enable) Guard(self, "EnableMouse") Plain("EnableMouse", enable) self.mouse = enable and true or false end
 function Frame:SetMovable(movable) Plain("SetMovable", movable) self.movable = movable end
 function Frame:SetClampedToScreen(clamped) Guard(self, "SetClampedToScreen") self.clamped = clamped end
@@ -1369,7 +1412,7 @@ end
 --   dead =, ghost =, connected = true, combat =, tapped =, classification = "normal", canAttack =,
 --   leader =, inRange = true, rangeChecked = true, raidMark =, threat =, incomingHeals =,
 --   cast = { name =, icon =, start =, length =, channel =, shielded =, id = },
---   auras = { { id =, icon =, helpful =, stacks =, length =, mine =, removable =, kind = } },
+--   auras = { { id =, spell =, icon =, helpful =, stacks =, length =, mine =, removable =, kind = } },
 --   resurrecting = }), or M.SetUnit(token, nil) to remove it.
 local UNIT_DEFAULTS = {
 	name = "Someone", class = "WARRIOR", level = 60, health = 100, healthMax = 100, power = 100, powerMax = 100,
@@ -1942,6 +1985,8 @@ end
 -- on it, a question mark for the icon and an empty count. So a count has to have its font by then.
 function AuraButton:SetIcon(texture)
 	Restricted(self, "SetIcon")
+	-- M.brokenAuraParts: a client that will not take a part the addon hands a button.
+	assert(not M.brokenAuraParts, "SetIcon(): bad object in function call")
 	self.parts.icon = Own(self, texture, "Texture", "SetIcon")
 	texture.texture = "Interface\\Icons\\INV_Misc_QuestionMark"
 end
@@ -2044,7 +2089,22 @@ local function NewButton(container, initializeFrame)
 	return button
 end
 
-local function Matches(aura, filter, candidates)
+-- Telling auras apart by their spell is not allowed everywhere (AuraContainerUtil.
+-- CanApplyIdentityCandidateFilters): it is for a helpful aura on the player, on something the
+-- player controls or on a member of the group, and otherwise for a helpful aura on someone the
+-- player can help and a harmful one on someone the player cannot.
+local function BySpellAllowed(unit, aura)
+	if aura.helpful and (unit.playerControlled or unit.inGroup) then
+		return true
+	end
+	local canHelp = (unit.reaction or 4) >= 5 and not unit.canAttack
+	if aura.helpful then
+		return canHelp
+	end
+	return not canHelp
+end
+
+local function Matches(aura, filter, candidates, unit)
 	for word in filter:gmatch("[^|%s]+") do
 		local negated = word:sub(1, 1) == "!"
 		local bare = negated and word:sub(2) or word
@@ -2064,6 +2124,17 @@ local function Matches(aura, filter, candidates)
 		end
 	end
 	if candidates then
+		if BySpellAllowed(unit, aura) then
+			if candidates.excludeSpellIDs and candidates.excludeSpellIDs[aura.spell] then
+				return false
+			end
+			if candidates.includeSpellIDs and not candidates.includeSpellIDs[aura.spell] then
+				return false
+			end
+		elseif candidates.includeSpellIDs then
+			-- Where spells may not be told apart, a list of the ones to show lets nothing through.
+			return false
+		end
 		if candidates.isFromPlayerOrPlayerPet ~= nil and (aura.mine or false) ~= candidates.isFromPlayerOrPlayerPet then
 			return false
 		end
@@ -2086,6 +2157,26 @@ local function CheckFields(what, given, known)
 		assert(type(value) == known[key], what .. "." .. key .. " must be a " .. known[key])
 	end
 	return given
+end
+
+-- The game works on a copy of the filters it is handed (securecopy), so what the addon does
+-- to its own table afterwards changes nothing.
+local function CopyFilters(given)
+	if given == nil then
+		return nil
+	end
+	local copy = {}
+	for key, value in pairs(given) do
+		if type(value) == "table" then
+			local inner = {}
+			for innerKey, innerValue in pairs(value) do
+				inner[innerKey] = innerValue
+			end
+			value = inner
+		end
+		copy[key] = value
+	end
+	return copy
 end
 
 local function CheckCount(count)
@@ -2176,11 +2267,14 @@ end
 function AuraContainer:AddAuraSlot(key, filter, options)
 	assert(type(key) == "string" and key ~= "", "slotKey must be a non-empty string.")
 	ValidFilter(filter)
+	-- M.noSpellFilters: a client whose containers cannot tell auras apart by spell.
+	assert(not (M.noSpellFilters and options and options.candidateFilters and options.candidateFilters.includeSpellIDs),
+		"candidateFilters: unknown field 'includeSpellIDs'")
 	assert(not self.slotByKey[key], ("aura slot '%s' already exists with this key."):format(key))
 	options = options or {}
 	assert(options.initializeFrame == nil or type(options.initializeFrame) == "function", "initializeFrame must be a function or nil.")
 	local slot = { key = key, filter = filter, enabled = true,
-		candidates = CheckFields("candidateFilters", options.candidateFilters, CANDIDATE_FIELDS) }
+		candidates = CopyFilters(CheckFields("candidateFilters", options.candidateFilters, CANDIDATE_FIELDS)) }
 	slot.button = NewButton(self, options.initializeFrame)
 	self.slots[#self.slots + 1] = slot
 	self.slotByKey[key] = slot
@@ -2233,7 +2327,7 @@ local function Fill(container)
 		local used = 0
 		if group.enabled then
 			for _, aura in ipairs(auras) do
-				if used < group.maxFrameCount and Matches(aura, group.filter, group.candidates) then
+				if used < group.maxFrameCount and Matches(aura, group.filter, group.candidates, unit) then
 					used = used + 1
 					if not group.buttons[used] then
 						for _ = 1, BATCH do
@@ -2253,7 +2347,7 @@ local function Fill(container)
 		local chosen
 		if slot.enabled then
 			for _, aura in ipairs(auras) do
-				if Matches(aura, slot.filter, slot.candidates) then
+				if Matches(aura, slot.filter, slot.candidates, unit) then
 					chosen = aura
 					break
 				end
@@ -2321,6 +2415,26 @@ function M.FillAuraContainers()
 		end
 		container.wasVisible = visible
 	end
+end
+
+-- The button of a slot (it has an aura on it while it is shown).
+function M.SlotButton(container, key)
+	local slot = container.slotByKey[key]
+	return slot and slot.button or nil
+end
+
+-- How solid a frame is drawn: its own opacity times that of every parent, up to one that is
+-- drawn at its own alone.
+function M.SeenAlpha(frame)
+	local alpha = 1
+	while frame do
+		alpha = alpha * (Unseal(frame.alpha) or 1)
+		if frame.ignoresParentAlpha then
+			break
+		end
+		frame = frame.parent
+	end
+	return alpha
 end
 
 -- The buttons of a group that have an aura on them, in order.

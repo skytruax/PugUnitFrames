@@ -21,7 +21,7 @@ Name
     "PitBull-Style" there describes; the description credits PitBull and says this is not it.
 
 Summary
-    Light unit frames written from scratch for Forever, a homage to PitBull: clean class-coloured player, target, focus, pet, party and raid frames that keep working in combat, with auras, cast bars, threat, range and dispel highlights. No libraries, no setup.
+    Light unit frames written from scratch for Forever, a homage to PitBull: clean class-colored player, target, focus, pet, party and raid frames that keep working in combat, with auras, cast bars, threat, range and dispel highlights. No libraries, no setup.
 
     256 characters, which is all the field takes. It asks for one clear sentence. Search matches
     the name and the summary, so between them they carry what people type: unit frames, PitBull,
@@ -57,6 +57,9 @@ Images, in this order
     each member, shields after the health) and with the settings they start with since the
     version after 0.3.3 (health as an amount, levels on the party, no mark on the target, no
     shadows). Upload all nine again, in place of whatever is there.
+    With 0.3.8 (2026-12-04) 03-groups to 07-arrange were drawn again: the words on them are in
+    American spelling now ("color", "gray"), and 05-auras also shows a class buff that is on
+    beside the same buff missing. The Summary above changed with them ("class-colored").
 
 Files
     0.1.0 (uploaded by hand) and 0.1.1 (by the release workflow) are the addon under its first

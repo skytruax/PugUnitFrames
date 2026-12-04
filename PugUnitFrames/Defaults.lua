@@ -85,9 +85,9 @@ Defaults.UNIT_SPEC = {
 	scale = Number(0.5, 2, 0.05),
 	powerHeight = Number(0, 30, 1),   -- 0: no power bar
 	hideNoPower = Bool(),             -- no power bar for something that has no power to show
-	color = Choice("class", "reaction", "health", "plain"), -- what colours the health bar
-	roleColor = Bool(),               -- groups: a tank's bar and a healer's each in a colour of their part, whatever colours the others'
-	invert = Bool(),                  -- a dark bar, with the colour where health is missing
+	color = Choice("class", "reaction", "health", "plain"), -- what colors the health bar
+	roleColor = Bool(),               -- groups: a tank's bar and a healer's each in a color of their part, whatever colors the others'
+	invert = Bool(),                  -- a dark bar, with the color where health is missing
 	fill = Choice("right", "left", "up"), -- which way the bars fill
 	healthText = Choice("none", "value", "short", "percent", "both", "max", "deficit"),
 	powerText = Choice("none", "value", "short", "percent", "max"),
@@ -105,9 +105,10 @@ Defaults.UNIT_SPEC = {
 	debuffSide = Choice("below", "above", "right", "left", "inside"), -- and the debuff icons
 	myBuffs = Bool(),                 -- of the buffs, only the ones the player cast
 	myDebuffs = Bool(),               -- of the debuffs, only the ones the player put there
+	reminders = Bool(),               -- the player's frame: the class's own buffs beside it, gray and blinking while one is missing
 	castbar = Bool(),
 	castHeight = Number(6, 30, 1),
-	castLocked = Bool(),              -- a cast that cannot be interrupted in a greyed orange, not the cast's gold
+	castLocked = Bool(),              -- a cast that cannot be interrupted in a grayed orange, not the cast's gold
 	threat = Bool(),                  -- an outline while the unit is being attacked
 	range = Bool(),                   -- fade a group member who is out of range
 	heals = Bool(),                   -- healing on its way, past the end of the health bar
@@ -123,7 +124,7 @@ Defaults.UNIT_SPEC = {
 	highlight = Bool(),               -- a bright line around the group member the player has targeted
 	calm = Number(0.1, 1, 0.05),      -- how solid the frame is drawn outside a fight with no target; 1: always in full
 	hideInGroup = Bool(),             -- the player's frame stays away while in a party or raid
-	dispel = Bool(),                  -- light the frame up in the colour of a debuff the player can remove
+	dispel = Bool(),                  -- light the frame up in the color of a debuff the player can remove
 	points = Bool(),                  -- combo points on the target
 	totems = Bool(),                  -- the player's totems
 	-- groups
@@ -159,7 +160,7 @@ Defaults.UNIT_SECTIONS = {
 		"marks", "combat", "leader", "role", "pvp", "elite", "quest", "happiness", "threat", "range", "highlight", "dispel",
 	} },
 	{ key = "icons", keys = {
-		"buffs", "buffSide", "myBuffs", "debuffs", "debuffSide", "myDebuffs", "auraSize", "auraPerRow",
+		"buffs", "buffSide", "myBuffs", "debuffs", "debuffSide", "myDebuffs", "auraSize", "auraPerRow", "reminders",
 	} },
 }
 
@@ -185,7 +186,7 @@ Defaults.UNITS = {
 	player = {
 		enabled = true, x = -290, y = -210, width = 232, height = 46, scale = 1.15, powerHeight = 12,
 		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "left",
-		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above",
+		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above", reminders = true,
 		castbar = true, castHeight = 20, castLocked = false, threat = true, heals = true, marks = true, combat = true, totems = true,
 		leader = false, role = false, pvp = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, calm = 1, hideInGroup = false,

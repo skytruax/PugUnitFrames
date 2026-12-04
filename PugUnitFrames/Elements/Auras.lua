@@ -15,7 +15,12 @@ local ADDON, ns = ...
 -- Buffs and debuffs each have a side of the plate (above, below, left, right, or on it), and
 -- every side in use has a container of its own. On a shared side the debuffs come first,
 -- nearest the plate, and the buffs start on a fresh row after them.
-local Frame, Style = ns.Frame, ns.Style
+--
+-- The second half of the file is the reminders: the buffs the player's own class keeps up, each
+-- with a fixed place beside the player's plate, lit while it is on and gray and blinking while
+-- it is not. They are built from the same parts, so they live here.
+local Frame, Style, Sealed = ns.Frame, ns.Style, ns.Sealed
+local L = ns.L
 
 local Auras = { name = "Auras" }
 
@@ -102,7 +107,12 @@ end
 local function Dress(frame, part)
 	local cfg, pixel, theme = frame.cfg, frame.pixel, Style.theme
 	local size = cfg.auraSize
-	part.button:SetSize(size, size)
+	if part.fills then
+		-- A reminder's button lies exactly over the reminder, whatever size that is given.
+		part.button:SetAllPoints(part.fills)
+	else
+		part.button:SetSize(size, size)
+	end
 	-- Icons on the plate itself let the mouse through, so a click there still picks the unit.
 	part.button:EnableMouse(part.side ~= "inside")
 	part.icon:ClearAllPoints()
@@ -126,8 +136,9 @@ end
 -- Called by the game for each button it creates for a group, before the button is closed to
 -- addon code: this is the one moment to give it its parts. The game writes on a part the moment
 -- it is handed over (a question mark for the icon, an empty count), so every part has its size
--- and its font first.
-local function MakeButton(frame, there, kind, button)
+-- and its font first. `fills` is for a button with a place of its own (a reminder's): the
+-- region it lies over.
+local function MakeButton(frame, there, kind, button, fills)
 	-- The rim is a white square behind the icon, tinted: dark for a buff, and for a debuff in
 	-- the colour of its kind (magic, curse, disease, poison), which the game looks up on this
 	-- addon's own colour curve.
@@ -146,7 +157,7 @@ local function MakeButton(frame, there, kind, button)
 	local count = top:CreateFontString(nil, "OVERLAY")
 	count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 1)
 
-	local part = { button = button, edge = edge, icon = icon, cooldown = cooldown, count = count, kind = kind, side = there.side }
+	local part = { button = button, edge = edge, icon = icon, cooldown = cooldown, count = count, kind = kind, side = there.side, fills = fills }
 	there.parts[#there.parts + 1] = part
 	Dress(frame, part)
 
@@ -259,7 +270,8 @@ local function Hang(frame, there, cfg)
 	elseif there.side == "below" then
 		container:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -frame.auraBelow)
 	elseif there.side == "right" then
-		container:SetPoint("TOPLEFT", body, "TOPRIGHT", SIDE_GAP, 0)
+		-- Past the reminders of the player's own buffs, which stand nearest the plate there.
+		container:SetPoint("TOPLEFT", body, "TOPRIGHT", SIDE_GAP + (frame.reminderRoom or 0), 0)
 	elseif there.side == "left" then
 		corner, across = "TOPRIGHT", flow.Left
 		container:SetPoint("TOPRIGHT", body, "TOPLEFT", -SIDE_GAP, 0)
@@ -423,4 +435,309 @@ function Auras.Update(frame, unit, event)
 	end
 end
 
+---------------------------------------------------------------------------
+-- Reminders of the player's own class buffs
+---------------------------------------------------------------------------
+-- A mage without Arcane Intellect, a paladin without a blessing: the buffs a class keeps on
+-- itself each have a place beside the player's plate. While the buff is on, its icon stands
+-- there with its time left, like any buff icon. While it is not, the same icon is there in
+-- gray, blinking.
+--
+-- The addon cannot ask whether the buff is on (in a fight nothing about auras may be asked), so
+-- it does not: a place is two things, one over the other. Underneath is the reminder, drawn by
+-- this addon and always there. Over it lies one of the game's aura buttons, set to the spells
+-- of that buff and nothing else (a "slot", which may be filtered by spell for the player's own
+-- helpful auras): the game shows it while the buff is on and hides it while it is not, in a
+-- fight and out of it. Shown, it covers the reminder exactly.
+--
+-- For the cover to be exact, neither layer may be see-through. So the reminders are drawn in
+-- full whatever the opacity of the frames is set to, and when the player's frame fades because
+-- nothing is going on (Fade.lua) they do not fade with it: half a cover would let the reminder
+-- blink through a buff that is on.
+--
+-- Only buffs of which the player knows a spell are reminded of, and only the ones nearly
+-- everyone of a class keeps up: tools/class_buffs.py has the list and says what was left out.
+
+-- BEGIN class buffs (written by tools/class_buffs.py from the game's spell names, build 1.60.1.71139)
+local CLASS_BUFFS = {
+	MAGE = {
+		{ -- Arcane Intellect, Arcane Brilliance
+			1459, 1460, 1461, 10156, 10157, 13326, 16876, 364161, 23028,
+		},
+		{ -- Ice Armor, Frost Armor, Mage Armor, Molten Armor
+			506, 7302, 7320, 10219, 10220, 168, 1200, 7300, 7301, 12544, 12556, 15784,
+			18100, 1283419, 6117, 22782, 22783, 428741, 428743, 429307, 456403,
+		},
+	},
+	PRIEST = {
+		{ -- Power Word: Fortitude, Prayer of Fortitude
+			1243, 1244, 1245, 2791, 10937, 10938, 10939, 10940, 13864, 23947, 23948, 21562,
+			21564, 450086,
+		},
+		{ -- Inner Fire
+			588, 602, 624, 1006, 1254, 7128, 10951, 10952,
+		},
+		{ -- Divine Spirit, Prayer of Spirit
+			14752, 14818, 14819, 16875, 27841, 27681,
+		},
+	},
+	DRUID = {
+		{ -- Mark of the Wild, Gift of the Wild
+			1126, 5232, 5234, 5286, 5287, 6756, 8907, 8908, 9884, 9885, 16878, 24752,
+			364163, 1291335, 1310503, 21849, 21850,
+		},
+	},
+	PALADIN = {
+		{ -- Blessing of Might, Blessing of Wisdom, Blessing of Kings, Blessing of Light, Greater Blessing of Might, Greater Blessing of Wisdom, Greater Blessing of Kings
+			19740, 19834, 19835, 19836, 19837, 19838, 25291, 19742, 19850, 19852, 19853, 19854,
+			25290, 20217, 1213408, 26650, 25782, 25916, 25894, 25918, 25898,
+		},
+		{ -- Devotion Aura, Retribution Aura, Concentration Aura, Sanctity Aura, Fire Resistance Aura, Frost Resistance Aura, Shadow Resistance Aura
+			465, 643, 1032, 1876, 8258, 10290, 10291, 10292, 10293, 17232, 1233344, 7294,
+			8990, 10298, 10299, 10300, 10301, 13008, 420998, 449669, 463620, 463621, 1232703, 19746,
+			20218, 19891, 19899, 19900, 19888, 19897, 19898, 19876, 19895, 19896,
+		},
+	},
+	WARLOCK = {
+		{ -- Demon Armor, Demon Skin, Fel Armor
+			706, 1086, 11733, 11734, 11735, 12956, 13787, 687, 696, 20798, 403619,
+		},
+	},
+	HUNTER = {
+		{ -- Aspect of the Hawk, Aspect of the Monkey, Aspect of the Cheetah, Aspect of the Pack, Aspect of the Wild, Aspect of the Beast, Aspect of the Viper, Aspect of the Falcon
+			13165, 14318, 14319, 14320, 14321, 14322, 25296, 25406, 13163, 5118, 13159, 20043,
+			20190, 13161, 1299445, 1299446, 1299447, 34074, 415423, 415424, 415718, 469145,
+		},
+		{ -- Trueshot Aura
+			19506, 20905, 20906, 1299346, 1299348,
+		},
+	},
+}
+-- END class buffs
+
+local UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark" -- the game's own, for a spell it has no icon for
+
+local Reminders = { name = "Reminders" }
+Reminders.buffs = CLASS_BUFFS -- for the test suite
+
+-- What the player knows changes with a new spell or a talent. Dying takes every buff at once,
+-- and the dead are not reminded of them.
+Reminders.worldEvents = {
+	"SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_ENTERING_WORLD",
+	"PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_REGEN_ENABLED",
+}
+local KNOWLEDGE = { SPELLS_CHANGED = true, LEARNED_SPELL_IN_SKILL_LINE = true, PLAYER_ENTERING_WORLD = true }
+
+-- The buffs of the player's class, or nil for a class that has none here.
+local function PlayerBuffs()
+	return CLASS_BUFFS[Sealed.PlayerClassFile() or ""]
+end
+
+function Reminders.Wanted(cfg, kind)
+	return kind == "player" and cfg.reminders and PlayerBuffs() ~= nil or false
+end
+
+-- The first spell of a buff that the player knows, or nil. Each rank of a spell is a spell of
+-- its own on this client, so every one is asked about.
+local function FirstKnown(spells)
+	for _, spell in ipairs(spells) do
+		if C_SpellBook.IsSpellKnown(spell) then
+			return spell
+		end
+	end
+	return nil
+end
+
+-- One place: the reminder, and over it the game's button for the buff. The reminder is only
+-- ever shown once its cover is there and whole: without one it would blink for good. `key` names
+-- the place to the game, and is the class and the buff's number in its list: the game's button
+-- is set to that buff's spells once, when it is made.
+local function MakeSpot(frame, key, spells)
+	local reminders = frame.reminders
+	local spot = CreateFrame("Frame", nil, reminders.under)
+	spot:Hide()
+	spot.key = key
+	spot.edge = spot:CreateTexture(nil, "BACKGROUND")
+	spot.edge:SetAllPoints(spot)
+	spot.edge:SetColorTexture(1, 1, 1, 1)
+	spot.icon = spot:CreateTexture(nil, "ARTWORK")
+	spot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) -- trims the icon's own border
+	spot.icon:SetDesaturated(true)
+	local pulse = spot:CreateAnimationGroup()
+	pulse:SetLooping("BOUNCE")
+	local dim = pulse:CreateAnimation("Alpha")
+	dim:SetFromAlpha(1)
+	dim:SetToAlpha(PULSE_LOW)
+	dim:SetDuration(PULSE)
+	dim:SetSmoothing("IN_OUT")
+	spot.pulse = pulse
+	-- An animation stops with its frame going out of sight: it is started each time the
+	-- reminder comes into view.
+	spot:SetScript("OnShow", function()
+		pulse:Play()
+	end)
+
+	local wanted = {}
+	for _, spell in ipairs(spells) do
+		wanted[spell] = true
+	end
+	reminders.host:AddAuraSlot(spot.key, "HELPFUL", {
+		candidateFilters = { includeSpellIDs = wanted },
+		initializeFrame = function(button)
+			spot.covered = ns.Try(MakeButton, frame, reminders, "buffs", button, spot)
+		end,
+	})
+	reminders.spots[key] = spot
+	return spot
+end
+
+-- Switches a place on or off: the reminder, and with it the game's button over it.
+local function SetSpot(frame, spot, on)
+	if spot.on ~= on then
+		spot.on = on
+		frame.reminders.host:SetAuraSlotEnabled(spot.key, on)
+		spot:SetShown(on)
+	end
+end
+
+-- Which of the class's buffs the player knows, and where each one's place is: beside the right
+-- end of the plate, in a column as high as the plate, then the next column.
+local function Arrange(frame)
+	local reminders, cfg, pixel, theme = frame.reminders, frame.cfg, frame.pixel, Style.theme
+	local size = cfg.auraSize
+	local step = size + GAP
+	local rows = math.max(1, math.floor((cfg.height + GAP) / step))
+	local class = Sealed.PlayerClassFile() or ""
+	local placed = {}
+	for index, spells in ipairs(CLASS_BUFFS[class] or {}) do
+		local key = class .. index
+		local known = FirstKnown(spells)
+		local spot = reminders.spots[key]
+		if known and not spot then
+			spot = MakeSpot(frame, key, spells)
+		end
+		if spot and known and spot.covered == true then
+			local before = #placed
+			placed[before + 1] = spot
+			SetSpot(frame, spot, true)
+			spot:ClearAllPoints()
+			spot:SetPoint("TOPLEFT", reminders.holder, "TOPLEFT", math.floor(before / rows) * step, -(before % rows) * step)
+			spot:SetSize(size, size)
+			spot.edge:SetVertexColor(theme.edge[1], theme.edge[2], theme.edge[3])
+			spot.icon:ClearAllPoints()
+			spot.icon:SetPoint("TOPLEFT", spot, "TOPLEFT", pixel, -pixel)
+			spot.icon:SetPoint("BOTTOMRIGHT", spot, "BOTTOMRIGHT", -pixel, pixel)
+			if spot.spell ~= known then
+				spot.spell = known
+				spot.icon:SetTexture(C_Spell.GetSpellTexture(known) or UNKNOWN_ICON)
+			end
+		end
+	end
+	-- Every other place is put away: a buff the player no longer knows, and anything made for
+	-- another class (a player's class does not change, but nothing here should rest on that).
+	local standing = {}
+	for _, spot in ipairs(placed) do
+		standing[spot] = true
+	end
+	for _, spot in pairs(reminders.spots) do
+		if not standing[spot] then
+			SetSpot(frame, spot, false)
+		end
+	end
+	reminders.placed = placed
+	local columns = math.ceil(#placed / rows)
+	reminders.holder:SetSize(math.max(1, columns * step - GAP), math.max(1, math.min(#placed, rows) * step - GAP))
+	-- How far they reach past the plate: buff and debuff icons on that side start after them.
+	frame.reminderRoom = #placed > 0 and SIDE_GAP + columns * step - GAP or 0
+end
+
+-- Brings the game's buttons in line with the settings, or notes that it has to wait.
+local function DressCovers(frame)
+	local reminders = frame.reminders
+	if AurasSealed() then
+		reminders.undressed = true
+		return
+	end
+	reminders.undressed = false
+	for _, part in ipairs(reminders.parts) do
+		Dress(frame, part)
+	end
+end
+
+function Reminders.Create(frame)
+	-- At the height of the other icons, and in full whatever the frame's own opacity is (see above).
+	local holder = CreateFrame("Frame", nil, frame.body)
+	holder:SetFrameLevel(frame.body:GetFrameLevel() + 7)
+	holder:SetIgnoreParentAlpha(true)
+	local under = CreateFrame("Frame", nil, holder)
+	under:SetAllPoints(holder)
+	local host = CreateFrame("AuraContainer", nil, holder, "CustomAuraContainerTemplate")
+	host:SetAllPoints(holder)
+	-- The game's buttons hang on the container: with it above the reminders, so are they.
+	host:SetFrameLevel(under:GetFrameLevel() + 2)
+	host:SetUnit("player")
+	-- spots: every place made so far, by its key. placed: the ones that are up, in their order.
+	frame.reminders = { holder = holder, under = under, host = host, spots = {}, placed = {}, parts = {}, side = "beside", undressed = false }
+end
+
+function Reminders.Layout(frame, cfg, on)
+	local reminders = frame.reminders
+	reminders.holder:SetShown(on)
+	if not on then
+		frame.reminderRoom = 0
+		return
+	end
+	reminders.holder:ClearAllPoints()
+	reminders.holder:SetPoint("TOPLEFT", frame.body, "TOPRIGHT", SIDE_GAP, 0)
+	Arrange(frame)
+	DressCovers(frame)
+end
+
+function Reminders.Update(frame, _, event)
+	local reminders = frame.reminders
+	if KNOWLEDGE[event] then
+		local room = frame.reminderRoom
+		Arrange(frame)
+		-- Icons that stand on the same side start after the reminders, however many there are now.
+		local beside = frame.active.Auras and frame.auras.sides.right
+		if beside and frame.reminderRoom ~= room then
+			Hang(frame, beside, frame.cfg)
+		end
+	end
+	-- A look that had to wait (the buttons were closed to the addon) is caught up with at the
+	-- end of a fight, and whenever the frame is drawn afresh.
+	if reminders.undressed then
+		DressCovers(frame)
+	end
+	reminders.under:SetShown(not UnitIsDeadOrGhost("player"))
+	if event == nil then
+		reminders.host:UpdateAllAuras()
+	end
+end
+
+-- For /pug status: which buffs the player is being reminded of, by the names the game has for them.
+function Reminders.Status()
+	local cfg = ns.db.units.player
+	if not (cfg.enabled and cfg.reminders) then
+		return L["switched off"]
+	end
+	local buffs = PlayerBuffs()
+	if not buffs then
+		return L["none for this class"]
+	end
+	local names = {}
+	for _, spells in ipairs(buffs) do
+		local known = FirstKnown(spells)
+		if known then
+			names[#names + 1] = C_Spell.GetSpellName(known) or tostring(known)
+		end
+	end
+	if #names == 0 then
+		return L["no spell of this class's buffs known"]
+	end
+	return table.concat(names, ", ")
+end
+
+-- Before the icons: where those start on the right depends on how far the reminders reach.
+Frame.Register(Reminders)
 Frame.Register(Auras)

@@ -1,10 +1,28 @@
 # Changelog
 
+## v0.3.8
+
+New:
+
+- **A reminder of your class's own buffs.** A mage without Arcane Intellect, a paladin without a blessing: the buffs your class keeps on itself each have a place at the right end of your player frame. While a buff is on you, its icon stands there with its time left. While it is not, the icon is gray and blinks. It works in a fight as well as out of one, and a buff counts whoever cast it and at any rank: Arcane Brilliance from another mage is Arcane Intellect. "Remind me of missing class buffs" (Options > Frames > Player > Icons) starts switched on, also for settings you already have.
+- **Which buffs.** Mage: Arcane Intellect, and an armor (Frost, Ice, Mage or Molten Armor). Priest: Power Word: Fortitude, Inner Fire, and Divine Spirit. Druid: Mark of the Wild. Paladin: a blessing, and an aura. Warlock: Demon Skin, Demon Armor or Fel Armor. Hunter: an aspect, and Trueshot Aura. You are only reminded of a buff you know a spell of, so a new character starts with one or two and a talent brings its own. Warriors, rogues and shamans have none yet: what they keep up is shouts, poisons, weapon enchants and shields with charges, and an icon that blinks through most of a fight would be worse than none. If you want one of those, or a buff that is missing from your class's list, say so on the addon's page.
+
+Changed:
+
+- **American spelling.** Four settings are spelled differently: "Health color", "Dark bar, color where health is missing", "Color tanks and healers by role" and "Gray orange if uninterruptible". They do what they did, and your settings are untouched. This changelog and the addon's page follow.
+
+Good to know:
+
+- The reminders are drawn in full even if you have made your frames see-through, and they do not fade with the player frame when nothing is going on. While a buff is on, the game's own icon for it lies over the reminder and hides it, and a see-through icon would let the reminder blink through a buff you have.
+- They take the player frame's icon size, in a column as high as the frame. Buff or debuff icons you have put at the right of the player frame start after them.
+- There are no reminders while you are dead, and none on the party frames: if your player frame stays away in a group, the reminders stay away with it.
+- `/pug status` has a new line, "Buff reminders", that names the buffs it found for your character. That is the line to send if a reminder blinks at a buff you have, or a buff of yours has no reminder.
+
 ## v0.3.7
 
 New, all three asked for by players:
 
-- **Tanks and healers in their own colours.** On the party and the raid frames a tank's health bar can be blue and a healer's green, so you find them at a glance without putting the group in order of roles. Everyone else keeps the colour they have. "Colour tanks and healers by role" (Options > Frames > Party or Raid > Bars) starts switched off. The two colours are fixed.
+- **Tanks and healers in their own colors.** On the party and the raid frames a tank's health bar can be blue and a healer's green, so you find them at a glance without putting the group in order of roles. Everyone else keeps the color they have. "Color tanks and healers by role" (Options > Frames > Party or Raid > Bars) starts switched off. The two colors are fixed.
 - **Your own place among the party frames.** If you include yourself among them, "My place among them" (Options > Frames > Party > Frame) puts you first, as before, or last. Last is the game's list read backwards, which is all it offers, so the others then stand in the opposite order as well. With "Tanks first, then healers" on, the tanks still come first, and you are the last of those who play your part.
 - **The game's rows of buff and debuff icons can step aside.** "Buffs and debuffs" is new in the list of the game's own frames to hide (Options > AddOns > Pug Unit Frames). It starts switched off, because the player frame starts without icons of its own: switch it on once your buffs and debuffs are on the player frame (Options > Frames > Player > Icons).
 
@@ -23,11 +41,11 @@ New, both asked for by a player:
 
 New:
 
-- **A cast that cannot be interrupted is a grey orange.** On the cast bar of your target and of your focus, a cast that cannot be interrupted is drawn in a greyed orange in place of the cast's gold, so you see before you reach for an interrupt whether it would do anything. The shield on the end of the bar is still there, and the colour changes with it if a cast becomes interruptible part-way. "Grey orange if uninterruptible" is a setting of each frame's cast bar (Options > Frames > Bars): it starts on for target and focus, and off for player, pet and party.
+- **A cast that cannot be interrupted is a gray orange.** On the cast bar of your target and of your focus, a cast that cannot be interrupted is drawn in a grayed orange in place of the cast's gold, so you see before you reach for an interrupt whether it would do anything. The shield on the end of the bar is still there, and the color changes with it if a cast becomes interruptible part-way. "Gray orange if uninterruptible" is a setting of each frame's cast bar (Options > Frames > Bars): it starts on for target and focus, and off for player, pet and party.
 
 Fixed:
 
-- **A pale strip on the end of every health bar.** The cap that says "more shield than there is room for" stood on every health bar, shield or no shield, a dead creature's included. It is drawn only while the unit has a shield and the shield does not all fit, which is what it was made for. It is one even colour now, without the fade it had.
+- **A pale strip on the end of every health bar.** The cap that says "more shield than there is room for" stood on every health bar, shield or no shield, a dead creature's included. It is drawn only while the unit has a shield and the shield does not all fit, which is what it was made for. It is one even color now, without the fade it had.
 - **The addon's font.** Whether the game takes the addon's font file was decided on a piece of text nobody sees, and in the game the answer was no for a whole evening: every text stayed in the game's font, and ten minutes in it was called an error. Each text is now given the game's font and then the addon's on top of it, so a text carries the addon's font from the moment the game takes it there, and keeps the game's where it does not.
 - A font the game does not take is no longer listed as an error, and the game is no longer asked for it on a timer all evening: a few times as the frames are made, once more a little later, and after that only when frames are laid out again. The "Font" line of `/pug status` says how many texts carry the addon's font, whether the game knows the file, and what it answered.
 
@@ -40,7 +58,7 @@ Good to know:
 - **New starting settings.** A new profile, and a frame you reset, now starts with the settings the addon's author plays with:
     - larger frames (player and target at 115%, party at 120%, focus at 130%), with a taller power bar and cast bar on player and target;
     - health written as an amount on player, target and party;
-    - cast bars and levels on the party, and party portraits that look towards the bars;
+    - cast bars and levels on the party, and party portraits that look toward the bars;
     - at most six buffs on the target, and no raid mark or combat mark on it;
     - no shadows under the frames;
     - raid frames switched off: in a raid you keep the game's own raid frames until you switch these on (Options > Frames > Raid > Show this frame).
@@ -63,13 +81,13 @@ Fixed, after a second reading of 0.3.2:
 
 Fixed:
 
-- **Buffs and debuffs in a fight.** In a fight this game does not let an addon ask which buffs and debuffs a unit has: every such question is an error (the line "Auras cannot be accessed when secret" in `/pug status`, hundreds of times in an evening), and the icons stood still until the fight was over. The icons are now drawn by the game's own aura container, which the game fills itself, in a fight and out of it, on buttons this addon dresses: icon, time left, stacks, and a rim in the colour of the debuff's kind. The light on a party or raid frame for a debuff you can remove works the same way. The tooltip on an icon is the game's own.
+- **Buffs and debuffs in a fight.** In a fight this game does not let an addon ask which buffs and debuffs a unit has: every such question is an error (the line "Auras cannot be accessed when secret" in `/pug status`, hundreds of times in an evening), and the icons stood still until the fight was over. The icons are now drawn by the game's own aura container, which the game fills itself, in a fight and out of it, on buttons this addon dresses: icon, time left, stacks, and a rim in the color of the debuff's kind. The light on a party or raid frame for a debuff you can remove works the same way. The tooltip on an icon is the game's own.
 - **The addon's font.** The game can take its time before it hands an addon's font file over. Version 0.3.1 gave up after twelve seconds, lettered the frames in the game's font for the rest of the session and called it an error. The file is now asked for as the addon loads and tried again for as long as it takes, and the frames change to it the moment the game takes it. Only after ten minutes of refusals is anything said, once. `/pug status` has a "Font" line that says which font is in use and why.
 - One part of a frame that fails no longer keeps the rest of that frame, or the frames laid out after it, from being set up; it is reported and left out.
 
 New:
 
-- **The level on a badge.** The player's and the target's level stands on a small dark tile at the foot of the portrait, the number and the rim in the colour of how hard the fight would be, gold for someone who cannot be fought. An elite's dragon and a rare creature's star are inside it, and the number then stands alone. On a frame without a portrait the badge starts the line the level was on. "Level as a badge" is a setting of each frame (Options > Frames > Text and portrait) and starts switched on; off, the level is plain text as before.
+- **The level on a badge.** The player's and the target's level stands on a small dark tile at the foot of the portrait, the number and the rim in the color of how hard the fight would be, gold for someone who cannot be fought. An elite's dragon and a rare creature's star are inside it, and the number then stands alone. On a frame without a portrait the badge starts the line the level was on. "Level as a badge" is a setting of each frame (Options > Frames > Text and portrait) and starts switched on; off, the level is plain text as before.
 
 Good to know:
 
@@ -116,7 +134,7 @@ Fixed:
 - The count of stacks on an icon could not be read on a bright icon. It is outlined now, whatever the text setting.
 - The power number followed the bar in steps, and a combo point showed a moment late. Both now move with every tick on the frames you watch closely.
 - A rare creature had no mark beside its level: it is now "23R", and "23R+" when it is elite as well.
-- Someone else's kill was only grey when the bar was coloured by class or by friend and foe. It is grey however the bar is coloured.
+- Someone else's kill was only gray when the bar was colored by class or by friend and foe. It is gray however the bar is colored.
 
 New:
 
@@ -124,12 +142,12 @@ New:
 - Shields that soak up damage (Power Word: Shield) show as a pale band along the top of the health bar, sized against full health, so it shows on someone at full health too.
 - A druid in bear or cat form keeps a thin strip of mana under the form's bar.
 - A hunter sees how the pet feels in a small face beside the pet frame: green, amber, or red when it is time to feed it.
-- A flag on anyone marked for fighting other players, in their side's colour, and a mark for the part a group member plays (tank, healer, damage). The party can be put in that order: tanks first, then healers.
+- A flag on anyone marked for fighting other players, in their side's color, and a mark for the part a group member plays (tank, healer, damage). The party can be put in that order: tanks first, then healers.
 - A bright line around the party or raid frame of whoever you have targeted.
 - The power bar of a creature that has no power to show is put away and its health bar takes the room (target, target of target and focus; a setting).
 - The player's and the pet's frame can fade while nothing is going on (no fight, no target) and come back with a fight, a target or the mouse. One setting for how solid all frames are drawn. The player's frame can stay away while you are in a group.
 - The game's own frames can stay hidden also where the frame here is switched off, for those who show themselves among the party frames and want no player frame at all.
-- Bars can fill to the left or upwards. A bar can be turned round: dark, with the colour where health is missing. The portrait can be mirrored.
+- Bars can fill to the left or upwards. A bar can be turned round: dark, with the color where health is missing. The portrait can be mirrored.
 - Buffs can be limited to your own, as debuffs could. The time left on an icon can be shown as a number.
 - The light for a debuff you can remove now pulses, so it is seen in a fight.
 - The options show a frame's settings in four sections (Frame, Bars, Text and marks, Icons) instead of one long list.
@@ -143,15 +161,15 @@ New:
 The first version.
 
 - Frames for the player, the target, the target's target, the focus, the pet, the party, and the raid. Each can be switched off, sized, scaled and moved on its own; raid frames are drawn larger in raids of up to 10 and up to 20 players.
-- Health and power bars, coloured by class, by friend or foe, by how full they are, or plain. Health and power as exact numbers, short numbers, a percentage, both, against the maximum, or as what is missing.
-- Buffs and debuffs as icons with time left and stacks, debuffs rimmed in the colour of their kind, optionally only your own. A choice of where they go: above, below, left, right, or on the frame.
+- Health and power bars, colored by class, by friend or foe, by how full they are, or plain. Health and power as exact numbers, short numbers, a percentage, both, against the maximum, or as what is missing.
+- Buffs and debuffs as icons with time left and stacks, debuffs rimmed in the color of their kind, optionally only your own. A choice of where they go: above, below, left, right, or on the frame.
 - Cast bars for the player, target, focus and pet: icon, spell name, a bright edge on the end of the fill, a shield when the cast cannot be interrupted, and a moment in red when it is.
-- For party and raid: members out of range fade, an outline shows on whoever is being attacked, healing on its way shows past the end of the health bar, and a frame lights up in the colour of a debuff you can remove.
+- For party and raid: members out of range fade, an outline shows on whoever is being attacked, healing on its way shows past the end of the health bar, and a frame lights up in the color of a debuff you can remove.
 - Party frames can stay up when you are alone, with or without yourself among them, and your own party frame does not repeat your cast bar.
 - With the game's target frame put away, picking and losing a target still makes the sounds it always has.
 - Marks on the rim of a frame: raid icons, the leader, resting, in combat, ready-check answers, a resurrection on its way.
 - Combo points on the target for rogues and druids. Totems under the player for shamans.
-- Three themes (Slate, Night, Hearth) and three bar textures. Every plate casts a soft shadow, which can be switched off. The empty part of a bar is the bar's own colour, darkened, and very light class colours are taken down a little so the lettering stands out on them.
+- Three themes (Slate, Night, Hearth) and three bar textures. Every plate casts a soft shadow, which can be switched off. The empty part of a bar is the bar's own color, darkened, and very light class colors are taken down a little so the lettering stands out on them.
 - Lettering in Inter, a typeface the addon brings with it (SIL Open Font License, in the `Fonts` folder). The game's own font can be chosen instead, and is used where the game runs in Korean or Chinese.
 - Profiles: copy, switch per character, delete, and export or import as text.
 - The game's own player, target, focus, pet, party and raid frames and its cast bar step aside while the matching frame here is in use. Each can be kept in the options.

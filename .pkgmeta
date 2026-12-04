@@ -10,7 +10,7 @@ manual-changelog:
   filename: CHANGELOG.md
   markup-type: markdown
 
-# The zip ships the addon and its licence, nothing else.
+# The zip ships the addon and its license, nothing else.
 license-output: LICENSE
 
 ignore:

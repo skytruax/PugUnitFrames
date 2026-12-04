@@ -2,11 +2,11 @@
 
 ## Unit frames in the PitBull tradition, for Forever. Light, and ready the moment you log in.
 
-**If you miss PitBull on Forever, start here.** Pug Unit Frames gives you the clean, class-coloured frames PitBull players build for themselves (player, target, focus, pet, party and raid) without an evening in the options, and it is written from scratch for the way Forever fights.
+**If you miss PitBull on Forever, start here.** Pug Unit Frames gives you the clean, class-colored frames PitBull players build for themselves (player, target, focus, pet, party and raid) without an evening in the options, and it is written from scratch for the way Forever fights.
 
-**A homage, not the original.** [PitBull Unit Frames 4.0](https://www.curseforge.com/wow/addons/pitbull-unit-frames-4-0), by ckknight, shefkin and nebula169, is the dog-themed unit frames addon a great many of us played with for years, and the credit for the idea belongs to them. PitBull has not come to Forever, so here is a smaller dog in its honour. Pug Unit Frames is not that project and has nothing to do with its authors: it is a new addon, written from scratch, with none of PitBull's code or art in it. The name is a pug's, and a PUG's: the pick-up group these frames are for.
+**A homage, not the original.** [PitBull Unit Frames 4.0](https://www.curseforge.com/wow/addons/pitbull-unit-frames-4-0), by ckknight, shefkin and nebula169, is the dog-themed unit frames addon a great many of us played with for years, and the credit for the idea belongs to them. PitBull has not come to Forever, so here is a smaller dog in its honor. Pug Unit Frames is not that project and has nothing to do with its authors: it is a new addon, written from scratch, with none of PitBull's code or art in it. The name is a pug's, and a PUG's: the pick-up group these frames are for.
 
-Everything a frame should tell you is there, and nothing shouts. Bars are coloured by class or by friend and foe, numbers are written the way you like them, and the things that matter in a fight (who is being hit, who is out of reach, whom you can help) show up on the frame itself. It is one small folder with no libraries in it.
+Everything a frame should tell you is there, and nothing shouts. Bars are colored by class or by friend and foe, numbers are written the way you like them, and the things that matter in a fight (who is being hit, who is out of reach, whom you can help) show up on the frame itself. It is one small folder with no libraries in it.
 
 ![A fight on the frames, moment by moment: the pull, the tank taking the hits, a party member poisoned while the player heals, the heal landing as a cast is interrupted, and the target nearly dead](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/docs/demo.gif?v=0.3.5)
 
@@ -18,39 +18,41 @@ Player, target, target of target, focus, pet, party and raid. Switch each one of
 
 You, your target, your focus and each party member have a portrait. A character's first name and surname are both written, on a line of their own wherever a frame has the height, which is also where a long creature name fits without being cut short; a raid frame writes the first name over the surname. An elite or rare creature has the game's own dragon beside its level, and a creature that one of your quests needs carries Questie's icon in the corner of the frame, if you run Questie.
 
-![A game screen with all seven frames labelled: raid, party, focus, pet, player, target and target of target](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/02-frames.jpg?v=0.3.5)
+![A game screen with all seven frames labeled: raid, party, focus, pet, player, target and target of target](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/02-frames.jpg?v=0.3.5)
 
 ### Your group, at a glance
 
-Party and raid frames tell you what you need without a second look: an outline on whoever is being attacked, healing on its way drawn past the end of the health bar, a frame lit in the colour of a debuff you can remove, and members out of range faded. A shield that soaks up damage is drawn the same way, in a pale colour after the health, with a pale cap on the end of the bar when there is more shield than room (as on someone at full health), and whoever you have targeted is outlined. Raid frames come for 10, 20 or 40 players and are drawn larger in a small raid. Each party member's buffs stand in a row above the frame, as your target's do, with the debuffs beside it, and health is written as an amount. Ready checks, raid icons and a resurrection on its way show on the frame; the leader's crown, a mark for tank, healer and damage and a PvP flag are there if you switch them on; and the party can stand in order of role.
+Party and raid frames tell you what you need without a second look: an outline on whoever is being attacked, healing on its way drawn past the end of the health bar, a frame lit in the color of a debuff you can remove, and members out of range faded. A shield that soaks up damage is drawn the same way, in a pale color after the health, with a pale cap on the end of the bar when there is more shield than room (as on someone at full health), and whoever you have targeted is outlined. Raid frames come for 10, 20 or 40 players and are drawn larger in a small raid. Each party member's buffs stand in a row above the frame, as your target's do, with the debuffs beside it, and health is written as an amount. Ready checks, raid icons and a resurrection on its way show on the frame; the leader's crown, a mark for tank, healer and damage and a PvP flag are there if you switch them on; and the party can stand in order of role.
 
-![Party frames with a threat outline, incoming heal, removable debuff and range fade, each explained, next to a raid of twenty](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/03-groups.jpg?v=0.3.5)
+![Party frames with a threat outline, incoming heal, removable debuff and range fade, each explained, next to a raid of twenty](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/03-groups.jpg?v=0.3.8)
 
 ### Built for how Forever fights
 
 In a fight, Forever seals much of what a unit frame shows: an addon is handed health, names and casts that it can pass on to be drawn and may not read, and buffs and debuffs it may not even ask about. Pug Unit Frames is written around that: sealed values go straight to the game's own drawing, buffs and debuffs are drawn by the game's own aura container on buttons the addon dresses, and someone who joins your group mid-pull gets a working frame at once. It includes no library and no other addon's code.
 
-![A checklist of what keeps working in a fight, beside a hostile target with debuffs by kind, a threat outline and a shielded cast bar](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/04-combat.jpg?v=0.3.5)
+![A checklist of what keeps working in a fight, beside a hostile target with debuffs by kind, a threat outline and a shielded cast bar](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/04-combat.jpg?v=0.3.8)
 
 ### Buffs, debuffs and cast bars
 
-Icons show their time left, as a sweep or as a number, and their stacks. Debuffs are rimmed in the colour of their kind (magic, curse, disease, poison), and you can show only your own, buffs or debuffs. Buffs and debuffs each go where you want them: above, below or beside a frame, or on the frame itself. A cast bar fills for a cast and drains for a channel with a bright edge on the end of its fill, and flashes red when the cast is interrupted. A cast that cannot be interrupted has a shield on the end of its bar, and on your target and your focus the bar is a grey orange in place of the cast's gold, so you know before you reach for an interrupt.
+Icons show their time left, as a sweep or as a number, and their stacks. Debuffs are rimmed in the color of their kind (magic, curse, disease, poison), and you can show only your own, buffs or debuffs. Buffs and debuffs each go where you want them: above, below or beside a frame, or on the frame itself. A cast bar fills for a cast and drains for a channel with a bright edge on the end of its fill, and flashes red when the cast is interrupted. A cast that cannot be interrupted has a shield on the end of its bar, and on your target and your focus the bar is a gray orange in place of the cast's gold, so you know before you reach for an interrupt.
 
-![Debuff icons rimmed in the colour of their kind, the three states of a cast bar, and the four places icons can go](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/05-auras.jpg?v=0.3.5)
+The buffs your own class keeps up (a mage's Arcane Intellect and armor, a paladin's blessing and aura, a hunter's aspect) each have a place at the end of your player frame: the icon with its time left while the buff is on you, gray and blinking while it is not, in a fight too.
+
+![Debuff icons rimmed in the color of their kind, a class buff lit and the same buff gray while it is missing, the three states of a cast bar, and the four places icons can go](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/05-auras.jpg?v=0.3.8)
 
 ### Three looks, three textures
 
-Slate, Night and Hearth, each with smooth, flat or glass bars, all drawn for this addon. The frames are lettered in Inter, a clean typeface the addon brings with it (the game's own font is one setting away), and a plate can cast a soft shadow, so that the frames stand off whatever is behind them. The empty part of a bar keeps the bar's colour, darkened, so you still read a class at a glance when someone is nearly dead.
+Slate, Night and Hearth, each with smooth, flat or glass bars, all drawn for this addon. The frames are lettered in Inter, a clean typeface the addon brings with it (the game's own font is one setting away), and a plate can cast a soft shadow, so that the frames stand off whatever is behind them. The empty part of a bar keeps the bar's color, darkened, so you still read a class at a glance when someone is nearly dead.
 
-Colour health by class, by friend or foe, by how much is left, or keep it plain. Let the bars fill to the right, to the left or upwards, or turn a bar round so that it is dark and the colour shows where health is missing. Write health and power as exact numbers, short numbers, a percentage, or as what is missing.
+Color health by class, by friend or foe, by how much is left, or keep it plain. Let the bars fill to the right, to the left or upwards, or turn a bar round so that it is dark and the color shows where health is missing. Write health and power as exact numbers, short numbers, a percentage, or as what is missing.
 
-![The same frame in the themes Slate, Night and Hearth, with smooth, flat and glass bars](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/06-looks.jpg?v=0.3.5)
+![The same frame in the themes Slate, Night and Hearth, with smooth, flat and glass bars](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/06-looks.jpg?v=0.3.8)
 
 ### Unlock, drag, done
 
 Type **/pug unlock** and a green handle appears on every frame: drag one to move its frame, then **/pug lock**. Everything else is in the options, frame by frame. Profiles can be copied, switched per character, and shared as text.
 
-![Green handles on the frames of a game screen, the target's being dragged, and the list of commands](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/07-arrange.jpg?v=0.3.5)
+![Green handles on the frames of a game screen, the target's being dragged, and the list of commands](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/07-arrange.jpg?v=0.3.8)
 
 ## Getting started
 
@@ -68,8 +70,9 @@ Click a frame to target, with Shift, Ctrl or Alt held as well, and right-click f
 - The game's own unit frames and cast bar step aside for these. Each can be kept: Options > AddOns > Pug Unit Frames.
 - The raid frames start switched off, and the game's own raid frames stay until you switch these on: Options > Frames > Raid > Show this frame. With them on, the party frames step aside while you are in a raid; switch "Hide the party frames in a raid" off there to have both.
 - The in-combat mark has its own switch on every frame (Options > Frames > Marks).
-- On party and raid frames a tank's health bar can be blue and a healer's green ("Colour tanks and healers by role", Options > Frames > Party or Raid > Bars), and if you include yourself among the party frames you choose whether you stand first or last.
+- On party and raid frames a tank's health bar can be blue and a healer's green ("Color tanks and healers by role", Options > Frames > Party or Raid > Bars), and if you include yourself among the party frames you choose whether you stand first or last.
 - The game's own rows of buff and debuff icons can step aside too, once yours are on the player frame: tick "Buffs and debuffs" under Options > AddOns > Pug Unit Frames.
+- Mages, priests, druids, paladins, warlocks and hunters are reminded of their class's own buffs at the end of the player frame: a gray, blinking icon while one is missing. "Remind me of missing class buffs" (Options > Frames > Player > Icons) switches it off.
 - The game protects unit frames while you fight. They can be moved and sized out of combat; a change you make in a fight happens when it ends.
 - Made with controller play in mind: it hooks none of the game's code and leaves its menus alone, and the game's own target frame, which the controller's menu on your target belongs to, is set aside unseen and not hidden, so that menu still opens.
 - Questie's quest icon needs Questie. In a dungeon the game does not tell addons which creature a unit is, so there is no icon there.
