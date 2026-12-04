@@ -70,8 +70,10 @@ Defaults.GENERAL = {
 
 -- Which of the game's own frames step aside. Each is only hidden while ours for it is enabled,
 -- unless the player asks for all of them to stay hidden regardless (hideAll, above).
-Defaults.HIDE_ORDER = { "player", "target", "focus", "pet", "party", "raid", "castbar" }
-Defaults.HIDE = { player = true, target = true, focus = true, pet = true, party = true, raid = true, castbar = true }
+-- The last is the game's rows of buff and debuff icons. Those stay unless the player says
+-- otherwise: this addon's player frame starts without icons of its own.
+Defaults.HIDE_ORDER = { "player", "target", "focus", "pet", "party", "raid", "castbar", "buffs" }
+Defaults.HIDE = { player = true, target = true, focus = true, pet = true, party = true, raid = true, castbar = true, buffs = false }
 
 -- Settings a frame can have. A frame has the ones its defaults list, and no others.
 Defaults.UNIT_SPEC = {
@@ -84,6 +86,7 @@ Defaults.UNIT_SPEC = {
 	powerHeight = Number(0, 30, 1),   -- 0: no power bar
 	hideNoPower = Bool(),             -- no power bar for something that has no power to show
 	color = Choice("class", "reaction", "health", "plain"), -- what colours the health bar
+	roleColor = Bool(),               -- groups: a tank's bar and a healer's each in a colour of their part, whatever colours the others'
 	invert = Bool(),                  -- a dark bar, with the colour where health is missing
 	fill = Choice("right", "left", "up"), -- which way the bars fill
 	healthText = Choice("none", "value", "short", "percent", "both", "max", "deficit"),
@@ -127,6 +130,7 @@ Defaults.UNIT_SPEC = {
 	growth = Choice("down", "up", "right", "left"), -- where the next member goes
 	spacing = Number(0, 40, 1),
 	showPlayer = Bool(),              -- the player among the party
+	ownPlace = Choice("first", "last"), -- party: where the player stands among them, where included
 	showSolo = Bool(),                -- the party frames with only the player on them, when not in a group
 	byRole = Bool(),                  -- party: tanks first, then healers, then the rest
 	perColumn = Number(1, 40, 1),     -- raid: members before the next column starts
@@ -142,11 +146,11 @@ Defaults.UNIT_SPEC = {
 Defaults.UNIT_SECTIONS = {
 	{ key = "frame", keys = {
 		"enabled", "width", "height", "scale", "calm", "hideInGroup",
-		"growth", "spacing", "showPlayer", "showSolo", "byRole", "perColumn", "columnGrowth", "columnSpacing", "scaleSmall", "scaleMid",
+		"growth", "spacing", "showPlayer", "ownPlace", "showSolo", "byRole", "perColumn", "columnGrowth", "columnSpacing", "scaleSmall", "scaleMid",
 		"hideParty",
 	} },
 	{ key = "bars", keys = {
-		"color", "invert", "fill", "powerHeight", "hideNoPower", "heals", "absorbs", "castbar", "castHeight", "castLocked", "points", "totems",
+		"color", "roleColor", "invert", "fill", "powerHeight", "hideNoPower", "heals", "absorbs", "castbar", "castHeight", "castLocked", "points", "totems",
 	} },
 	{ key = "text", keys = {
 		"name", "surname", "level", "levelBadge", "healthText", "powerText", "portrait", "mirror",
@@ -222,7 +226,7 @@ Defaults.UNITS = {
 		buffs = 8, debuffs = 4, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "right",
 		castbar = true, castHeight = 13, castLocked = false, threat = true, range = true, heals = true, marks = true, combat = true, dispel = true,
 		leader = false, role = false, pvp = false,
-		growth = "down", spacing = 12, showPlayer = false, showSolo = false,
+		growth = "down", spacing = 12, showPlayer = false, ownPlace = "first", showSolo = false, roleColor = false,
 		invert = false, fill = "right", mirror = true, myBuffs = false, absorbs = true, highlight = true, byRole = false,
 	},
 	raid = {
@@ -232,7 +236,7 @@ Defaults.UNITS = {
 		threat = true, range = true, heals = true, marks = true, combat = false, dispel = true,
 		leader = false, role = false, pvp = false,
 		growth = "down", spacing = 4, perColumn = 5, columnGrowth = "right", columnSpacing = 6,
-		scaleSmall = 1.3, scaleMid = 1.15, hideParty = true,
+		scaleSmall = 1.3, scaleMid = 1.15, hideParty = true, roleColor = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, highlight = true,
 	},
 }

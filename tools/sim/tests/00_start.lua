@@ -38,6 +38,10 @@ test("a fresh install starts with the author's own settings, and its frames are 
 	assertTrue(units.party.combat)
 	assertFalse(units.raid.combat, "and off on the raid")
 	assertTrue(units.raid.hideParty, "in a raid the party frames step aside for the raid frames")
+	assertEquals("first", units.party.ownPlace, "included among the party, the player stands first")
+	assertFalse(units.party.roleColor, "tanks and healers in their own colours: a switch that starts off")
+	assertFalse(units.raid.roleColor)
+	assertFalse(db.hide.buffs, "the game's rows of buff icons stay unless asked")
 	assertAlmostEquals(1.15, PugUnitFrames_player:GetScale(), 0.001)
 	assertAlmostEquals(units.player.width, PugUnitFrames_player:GetWidth(), 0.01)
 	local party = PugUnitFrames_party

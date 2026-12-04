@@ -17,6 +17,7 @@ local headers = {} -- party = ..., raid = ...
 local MAX_RAID = 40
 local RAID_GROUPS = "1,2,3,4,5,6,7,8"
 local ROLE_ORDER = "TANK,HEALER,DAMAGER,NONE"
+local ROLE_ORDER_BACKWARDS = "NONE,DAMAGER,HEALER,TANK"
 
 -- Runs in the game's restricted environment for every button a header makes. It has no access
 -- to this addon: the sizes come from attributes on the header, and what a click does (Frame.CLICKS)
@@ -163,9 +164,16 @@ local function Configure(header, kind)
 		header:SetAttribute("showRaid", false)
 		header:SetAttribute("showSolo", cfg.showSolo)
 		header:SetAttribute("showPlayer", cfg.showPlayer)
-		-- By the part each member has taken: tanks first, then healers, then everyone else.
+		-- Where the player stands among them, where the player is included. The game lists a
+		-- party with the player first. Last is that list read backwards, which is all the header
+		-- offers: the others then stand in the opposite order too.
+		local last = cfg.showPlayer and cfg.ownPlace == "last"
+		header:SetAttribute("sortDir", last and "DESC" or "ASC")
+		-- By the part each member has taken: tanks first, then healers, then everyone else. Read
+		-- backwards, the parts are given backwards as well, so the tanks still come first; the
+		-- player is then the last of those who play the same part.
 		header:SetAttribute("groupBy", cfg.byRole and "ASSIGNEDROLE" or nil)
-		header:SetAttribute("groupingOrder", cfg.byRole and ROLE_ORDER or nil)
+		header:SetAttribute("groupingOrder", cfg.byRole and (last and ROLE_ORDER_BACKWARDS or ROLE_ORDER) or nil)
 	else
 		header:SetAttribute("showRaid", true)
 		header:SetAttribute("showParty", false)

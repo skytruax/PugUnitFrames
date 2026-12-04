@@ -107,6 +107,9 @@ Style.THREAT = {
 
 Style.CAST = { 0.93, 0.74, 0.28 }
 Style.CAST_LOCKED = { 0.74, 0.56, 0.42 } -- a cast that cannot be interrupted: a greyed orange, plainly not the cast's gold
+-- A group member's health bar by the part played, where a frame asks for that: blue for a tank
+-- and green for a healer, as the game's own marks for the two are. Nobody else's bar changes.
+Style.ROLE = { TANK = { 0.30, 0.52, 0.90 }, HEALER = { 0.25, 0.78, 0.45 } }
 Style.HEAL = { 0.45, 0.92, 0.55, 0.55 } -- healing on its way, drawn past the end of the health bar
 Style.ABSORB = { 0.66, 0.84, 1.00, 0.72 } -- a shield that soaks up damage, drawn after the health as healing on its way is
 Style.POINT = { 0.96, 0.78, 0.25 }      -- a combo point

@@ -104,7 +104,13 @@ local THEIRS = {
 	pet = { "PetFrame" },
 	party = { "PartyFrame", "CompactPartyFrame" },
 	raid = { "CompactRaidFrameContainer" },
+	-- The game's rows of buff and debuff icons, which are the player's: they step aside for the
+	-- icons on our player frame, where the player asks for that (it starts switched off).
+	buffs = { "BuffFrame", "DebuffFrame" },
 }
+
+-- Which of our frames each of those steps aside for, where it is not the one of the same name.
+local OURS = { buffs = "player" }
 
 -- The frames that are set aside instead of hidden.
 local SET_ASIDE = { TargetFrame = true }
@@ -121,7 +127,7 @@ local function Wanted(key)
 	if key == "castbar" then
 		return db.units.player.enabled and db.units.player.castbar
 	end
-	return db.units[key].enabled or db.hideAll
+	return db.units[OURS[key] or key].enabled or db.hideAll
 end
 Blizzard.Wanted = Wanted
 

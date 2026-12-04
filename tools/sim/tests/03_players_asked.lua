@@ -231,3 +231,112 @@ test("with the raid frames on, the party frames follow the game's rule for a rai
 	NoProblems()
 	NothingRefused()
 end)
+
+test("included among the party frames, the player stands first or last, by the game's own header", function()
+	local cfg, party = ns.db.units.party, PugUnitFrames_party
+	A_Admin.SetPartySize(3)
+	cfg.showPlayer = true
+	ns.Refresh()
+	Tick()
+	local function Order()
+		local list = {}
+		for index = 1, 5 do
+			local button = PartyButton(index)
+			if button and button:IsShown() then
+				list[#list + 1] = button:GetAttribute("unit")
+			end
+		end
+		return table.concat(list, " ")
+	end
+	assertEquals("player party1 party2 party3", Order(), "first, as the game lists a party")
+	local firstTop = PartyButton(1):GetTop()
+	cfg.ownPlace = "last"
+	ns.Refresh()
+	Tick()
+	assertEquals("party3 party2 party1 player", Order(), "last: the game's list read backwards")
+	assertAlmostEquals(firstTop, PartyButton(1):GetTop(), 0.6, "the group stands where it stood")
+	assertTrue(PartyButton(4):GetTop() < PartyButton(3):GetBottom(), "the player's frame under the others")
+	assertEquals("player", PartyButton(4).unit, "and drawn for the player")
+	cfg.showPlayer, cfg.ownPlace = false, "first"
+	ns.Refresh()
+	Tick()
+	assertEquals("party1 party2 party3", Order())
+	NoProblems()
+	NothingRefused()
+end)
+
+test("a tank's and a healer's bar take the colour of their part on Blizzard's bars", function()
+	local cfg = ns.db.units.party
+	A_Admin.SetPartySize(3)
+	ns.Refresh()
+	Tick()
+	-- The simulator hands out no parts: the question the addon asks is answered here.
+	local gameRoles = UnitGroupRolesAssigned
+	local parts = { party1 = "TANK", party2 = "HEALER" }
+	UnitGroupRolesAssigned = function(unit)
+		return parts[unit] or gameRoles(unit)
+	end
+	local ok, problem = pcall(function()
+		local function Colour(index)
+			return PartyButton(index).health:GetStatusBarColor()
+		end
+		local classR, classG, classB = Colour(1)
+		cfg.roleColor = true
+		ns.Refresh()
+		Tick()
+		local r, g, b = ns.Style.Toned(ns.Style.ROLE.TANK)
+		local barR, barG, barB = Colour(1)
+		assertAlmostEquals(r, barR, 0.01, "the tank: blue")
+		assertAlmostEquals(g, barG, 0.01)
+		assertAlmostEquals(b, barB, 0.01)
+		r, g, b = ns.Style.Toned(ns.Style.ROLE.HEALER)
+		barR, barG, barB = Colour(2)
+		assertAlmostEquals(g, barG, 0.01, "the healer: green")
+		assertAlmostEquals(b, barB, 0.01)
+		cfg.roleColor = false
+		ns.Refresh()
+		Tick()
+		barR, barG, barB = Colour(1)
+		assertAlmostEquals(classR, barR, 0.01, "switched off: the class's colour again")
+		assertAlmostEquals(classG, barG, 0.01)
+		assertAlmostEquals(classB, barB, 0.01)
+	end)
+	UnitGroupRolesAssigned = gameRoles
+	cfg.roleColor = false
+	ns.Refresh()
+	Tick()
+	if not ok then
+		error(problem, 0)
+	end
+	NoProblems()
+	NothingRefused()
+end)
+
+-- Last in this file: a frame of the game's that has been put away stays away until a reload.
+test("the game's rows of buff and debuff icons step aside where the player asks", function()
+	assertNotNil(BuffFrame, "the game's buff frame")
+	assertNotNil(DebuffFrame, "and its debuff frame")
+	assertFalse(ns.db.hide.buffs)
+	assertFalse(ns.Blizzard.IsAway("buffs"), "they stay as it starts")
+	assertTrue(BuffFrame:GetParent() == UIParent)
+	ns.db.hide.buffs = true
+	ns.Refresh()
+	Tick()
+	assertTrue(ns.Blizzard.IsAway("buffs"))
+	assertFalse(BuffFrame:IsVisible(), "the buffs are away")
+	assertFalse(DebuffFrame:IsVisible(), "and the debuffs")
+	assertTrue(BuffFrame:GetParent() ~= UIParent, "off the screen's tree, so nothing brings them back")
+	-- A change of the player's auras, a fight beginning and ending: they stay away.
+	A_Admin.SetInCombat(true)
+	Tick()
+	A_Admin.SetInCombat(false)
+	Tick()
+	assertFalse(BuffFrame:IsVisible())
+	assertFalse(DebuffFrame:IsVisible())
+	ns.db.hide.buffs = false
+	ns.Refresh()
+	Tick()
+	assertTrue(ns.Blizzard.NeedsReload(), "switched off again: back with the next reload")
+	NoProblems()
+	NothingRefused()
+end)

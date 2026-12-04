@@ -599,6 +599,144 @@ Test("settings saved before the in-combat mark had its own switch keep the mark 
 	Equal(0, #ns.GetProblems())
 end)
 
+Test("a tank's and a healer's bar can each have the colour of their part, the others keeping theirs", function()
+	local ns = Login()
+	Party(3) -- a warrior, a priest and a mage
+	M.units.party1.role, M.units.party2.role, M.units.party3.role = "TANK", "HEALER", "DAMAGER"
+	M.RosterChanged()
+	local function Bar(index)
+		return PartyButton(ns, index).health
+	end
+	local function Is(bar, color, what)
+		local r, g, b = ns.Style.Toned(color)
+		Near(r, Value(bar.barColor[1]), what)
+		Near(g, Value(bar.barColor[2]), what)
+		Near(b, Value(bar.barColor[3]), what)
+		Near(b, Value(bar.trough.vertex[3]), what .. ", and the empty part behind it")
+	end
+	local tank, healer = ns.Style.ROLE.TANK, ns.Style.ROLE.HEALER
+	False(ns.db.units.party.roleColor, "switched off as it starts, also in settings saved before it")
+	local warrior = { Value(Bar(1).barColor[1]), Value(Bar(1).barColor[2]), Value(Bar(1).barColor[3]) }
+	local mage = { Value(Bar(3).barColor[1]), Value(Bar(3).barColor[2]), Value(Bar(3).barColor[3]) }
+	True(math.abs(warrior[3] - tank[3] * ns.Style.theme.tone) > 0.1, "the tank is in the warrior's colour")
+
+	ns.db.units.party.roleColor = true
+	ns.Refresh()
+	Is(Bar(1), tank, "the tank's bar is blue")
+	Is(Bar(2), healer, "the healer's green")
+	Near(mage[1], Value(Bar(3).barColor[1]), "and someone who deals damage keeps the class's colour")
+	Near(mage[2], Value(Bar(3).barColor[2]))
+	True(tank[3] > tank[1] and healer[2] > healer[1] and healer[2] > healer[3], "a blue and a green")
+
+	-- The parts are handed out anew: the bars follow at once.
+	M.units.party3.role, M.units.party1.role = "HEALER", "NONE"
+	M.Fire("PLAYER_ROLES_ASSIGNED")
+	Is(Bar(3), healer, "a healer now")
+	Near(warrior[1], Value(Bar(1).barColor[1]), "and no part any more: the class's colour again")
+
+	-- It is the bar's colour whatever else colours the bars, and the dead are grey as ever.
+	ns.db.units.party.color = "plain"
+	ns.Refresh()
+	Is(Bar(2), healer, "over a plain bar too")
+	M.units.party2.dead = true
+	M.Fire("UNIT_HEALTH", "party2")
+	Near(ns.Style.REACTION.gone[1] * ns.Style.theme.tone, Bar(2).trough.vertex[1], "dead: grey")
+	M.units.party2.dead = false
+
+	-- The raid frames have the same switch.
+	ns.db.units.raid.roleColor = true
+	ns.Refresh()
+	Raid(3)
+	M.units.raid2.role = "TANK"
+	M.RosterChanged()
+	local raidBar = ns.Group.Get("raid"):GetAttribute("child2").health
+	Is(raidBar, tank, "a tank on a raid frame")
+	Equal(nil, ns.db.units.player.roleColor, "a frame for one unit has no such setting")
+	Equal(nil, ns.db.units.target.roleColor)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("included among the party frames, the player stands first or last", function()
+	local ns = Login()
+	local cfg = ns.db.units.party
+	Equal("first", cfg.ownPlace, "first as it starts, also in settings saved before it")
+	local function Order()
+		local list = {}
+		for index = 1, 5 do
+			local button = PartyButton(ns, index)
+			local unit = button and button:IsShown() and button:GetAttribute("unit")
+			if unit then
+				list[#list + 1] = unit
+			end
+		end
+		return table.concat(list, " ")
+	end
+	cfg.showPlayer = true
+	ns.Refresh()
+	Party(3)
+	Equal("player party1 party2 party3", Order(), "first, as the game lists a party")
+	cfg.ownPlace = "last"
+	ns.Refresh()
+	Equal("party3 party2 party1 player", Order(), "last: the game's list read backwards")
+	Equal("DESC", PugUnitFrames_party:GetAttribute("sortDir"))
+
+	-- With the party in order of the parts played, tanks still come first.
+	M.units.player.role, M.units.party1.role, M.units.party2.role, M.units.party3.role = "HEALER", "DAMAGER", "TANK", "HEALER"
+	cfg.byRole = true
+	ns.Refresh()
+	Equal("party2 party3 player party1", Order(), "the tank, then the healers with the player last of them, then the rest")
+	cfg.ownPlace = "first"
+	ns.Refresh()
+	Equal("party2 player party3 party1", Order(), "and first of them")
+	Equal("ASC", PugUnitFrames_party:GetAttribute("sortDir"))
+
+	-- Not included: there is no place to choose, and the others stand as ever.
+	cfg.showPlayer, cfg.byRole, cfg.ownPlace = false, false, "last"
+	ns.Refresh()
+	Equal("party1 party2 party3", Order())
+	Equal("ASC", PugUnitFrames_party:GetAttribute("sortDir"))
+	Equal(nil, ns.db.units.raid.ownPlace, "the raid is listed by its groups: no such setting there")
+	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the game's rows of buff and debuff icons step aside only where the player asks", function()
+	local ns = Login()
+	False(ns.db.hide.buffs, "they stay as it starts, also in settings saved before the switch")
+	True(BuffFrame:IsShown())
+	True(DebuffFrame:IsShown())
+	False(ns.Blizzard.IsAway("buffs"))
+	False(ns.Blizzard.NeedsReload())
+
+	ns.db.hide.buffs = true
+	ns.Refresh()
+	False(BuffFrame:IsShown(), "switched on: away")
+	False(DebuffFrame:IsShown())
+	True(BuffFrame.parent ~= UIParent, "off the screen's tree")
+	Equal(nil, next(BuffFrame.events), "and its events gone, so nothing brings it back")
+	True(ns.Blizzard.IsAway("buffs"))
+	False(ns.Blizzard.NeedsReload())
+	Equal(0, #M.blocked)
+
+	-- Switched off again: like every frame of the game's, only a reload brings it back.
+	ns.db.hide.buffs = false
+	ns.Refresh()
+	True(ns.Blizzard.NeedsReload())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the game's buff icons stay where our player frame is switched off, unless all are to go", function()
+	PugUnitFramesDB = { profiles = { Default = { hide = { buffs = true }, units = { player = { enabled = false } } } } }
+	local ns = Login()
+	True(ns.db.hide.buffs)
+	True(BuffFrame:IsShown(), "no player frame of ours: nowhere else for the player's buffs to be seen")
+	False(ns.Blizzard.IsAway("buffs"))
+	ns.db.hideAll = true
+	ns.Refresh()
+	False(BuffFrame:IsShown(), "unless the game's frames are all to go, ours or no ours")
+	Equal(0, #ns.GetProblems())
+end)
+
 Test("in a raid the party frames step aside for the raid frames, and come back with the party", function()
 	local ns = Login() -- the bench has the raid frames on
 	True(ns.db.units.raid.hideParty, "a setting of the raid frames, on as it starts, also in settings saved before it")
@@ -1947,6 +2085,20 @@ Test("the frames page shows each kind of frame the controls it has, and they wor
 	page.tabs.party:Click()
 	page.sections.frame:Click()
 	False(page.controls.hideParty:IsShown(), "the party has no such setting: it is the raid frames that take its place")
+	-- The party's own: where the player stands among them, and the colours of the parts played.
+	True(page.controls.ownPlace:IsShown(), "the player's place, on the party")
+	Equal("first", ns.db.units.party.ownPlace)
+	page.controls.ownPlace.children[1]:Click()
+	Equal("last", ns.db.units.party.ownPlace, "a click moves to the next choice")
+	page.sections.bars:Click()
+	True(page.controls.roleColor:IsShown(), "a tank's and a healer's colour")
+	page.controls.roleColor:SetChecked(true)
+	page.controls.roleColor:Click()
+	Equal(true, ns.db.units.party.roleColor)
+	page.tabs.player:Click()
+	False(page.controls.roleColor:IsShown(), "not on a frame for one unit")
+	page.sections.frame:Click()
+	False(page.controls.ownPlace:IsShown())
 	-- Every setting is on exactly one section.
 	local seen = {}
 	for _, section in ipairs(ns.Defaults.UNIT_SECTIONS) do

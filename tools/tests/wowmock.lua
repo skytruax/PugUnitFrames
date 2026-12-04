@@ -1252,6 +1252,14 @@ local function HeaderUnits(header)
 			return place[a][2] < place[b][2]
 		end)
 	end
+	-- "DESC" is the finished list read backwards (configureChildren in SecureGroupHeaders.lua).
+	if header:GetAttribute("sortDir") == "DESC" then
+		local backwards = {}
+		for index = #units, 1, -1 do
+			backwards[#backwards + 1] = units[index]
+		end
+		units = backwards
+	end
 	return units
 end
 
@@ -2420,7 +2428,7 @@ C_EncodingUtil = {
 ---------------------------------------------------------------------------
 -- The game's own unit frames, for Blizzard.lua
 ---------------------------------------------------------------------------
-for _, name in ipairs({ "PlayerFrame", "TargetFrame", "ComboFrame", "FocusFrame", "PetFrame", "PartyFrame", "CompactRaidFrameContainer", "PlayerCastingBarFrame" }) do
+for _, name in ipairs({ "PlayerFrame", "TargetFrame", "ComboFrame", "FocusFrame", "PetFrame", "PartyFrame", "CompactRaidFrameContainer", "PlayerCastingBarFrame", "BuffFrame", "DebuffFrame" }) do
 	local frame = CreateFrame("Frame", name, UIParent)
 	frame.protected = true
 	frame.events = { PLAYER_ENTERING_WORLD = true }

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.7
+
+New, all three asked for by players:
+
+- **Tanks and healers in their own colours.** On the party and the raid frames a tank's health bar can be blue and a healer's green, so you find them at a glance without putting the group in order of roles. Everyone else keeps the colour they have. "Colour tanks and healers by role" (Options > Frames > Party or Raid > Bars) starts switched off. The two colours are fixed.
+- **Your own place among the party frames.** If you include yourself among them, "My place among them" (Options > Frames > Party > Frame) puts you first, as before, or last. Last is the game's list read backwards, which is all it offers, so the others then stand in the opposite order as well. With "Tanks first, then healers" on, the tanks still come first, and you are the last of those who play your part.
+- **The game's rows of buff and debuff icons can step aside.** "Buffs and debuffs" is new in the list of the game's own frames to hide (Options > AddOns > Pug Unit Frames). It starts switched off, because the player frame starts without icons of its own: switch it on once your buffs and debuffs are on the player frame (Options > Frames > Player > Icons).
+
+Good to know:
+
+- With the game's buff icons away you cannot cancel a buff with a right click (the icons on these frames cannot do that), and the time left on a weapon enchant, which only the game's row shows, is gone with it. Switched off again, the game's icons come back with the next reload, like every frame of the game's.
+
 ## v0.3.6
 
 New, both asked for by a player:

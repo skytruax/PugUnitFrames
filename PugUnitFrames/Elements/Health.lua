@@ -13,6 +13,8 @@ local CAP = 4
 Health.events = {
 	"UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_CONNECTION", "UNIT_FACTION", "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED",
 }
+-- The parts played in the group have been handed out or changed: a bar coloured by them follows.
+Health.worldEvents = { "PLAYER_ROLES_ASSIGNED" }
 
 function Health.Wanted()
 	return true
@@ -175,6 +177,16 @@ local function Paint(bar, unit, cfg)
 	if not UnitIsPlayer(unit) and UnitIsTapDenied(unit) then
 		Colour(bar, Style.Toned(Style.REACTION.tapped))
 		return
+	end
+	-- A tank and a healer in their own colours, where the frame asks for it, so that they are
+	-- found at a glance without the group being put in order. The game says which part a group
+	-- member plays, and seals it for anyone else, who then has none.
+	if cfg.roleColor then
+		local own = Style.ROLE[Sealed.Role(unit) or ""]
+		if own then
+			Colour(bar, Style.Toned(own))
+			return
+		end
 	end
 	if cfg.color == "health" and Sealed.HealthShareToBarColor(not bar.inverted and bar or nil, unit, Style.healthCurve, bar.trough) then
 		return

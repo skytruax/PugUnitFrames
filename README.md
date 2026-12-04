@@ -115,8 +115,9 @@ want it; shields drawn after the health as healing on its way is, with a pale ca
 the bar when there is more shield than room; combo points on the target for rogues and
 druids, a druid's mana under the form's bar, a hunter's pet's mood, and totems under the player for
 shamans, sent away with a right click; party frames when you are alone, if you like to see yourself
-there, in order of role if you like; a player frame that fades when nothing is going on; English,
-German, Spanish and French.
+there, first or last among them, in order of role if you like; a tank's and a healer's health bar
+each in a colour of their own on party and raid frames, if you switch that on; a player frame that
+fades when nothing is going on; English, German, Spanish and French.
 
 A click on a frame targets the unit, with Shift, Ctrl or Alt held as well, and a right click opens
 its menu. The game's ping key pings whoever a frame shows. Addons that bind spells to clicks on
@@ -139,7 +140,9 @@ The game's own player, target, focus, pet, party and raid frames and its cast ba
 ones this addon draws. Each can be kept: Options > AddOns > Pug Unit Frames. The raid frames start
 switched off, so in a raid you have the game's own until you switch these on (Options > Frames >
 Raid > Show this frame). With them on, the party frames step aside while you are in a raid, unless
-you would rather have both ("Hide the party frames in a raid", a setting of the raid frames).
+you would rather have both ("Hide the party frames in a raid", a setting of the raid frames). The
+game's rows of buff and debuff icons stay unless you tick "Buffs and debuffs" in the same list,
+which is for when your own are on the player frame.
 
 ## Settings
 

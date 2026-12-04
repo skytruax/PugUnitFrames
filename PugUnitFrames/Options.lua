@@ -25,6 +25,7 @@ local SETTING_LABELS = {
 	calm = "Out of combat with no target, fade to", hideInGroup = "Hide while in a group",
 	powerHeight = "Power bar height", hideNoPower = "Hide an empty power bar",
 	color = "Health colour", invert = "Dark bar, colour where health is missing", fill = "Bars fill",
+	roleColor = "Colour tanks and healers by role", ownPlace = "My place among them",
 	healthText = "Health text", powerText = "Power text",
 	name = "Name", surname = "Surname", level = "Level", levelBadge = "Level as a badge (on the portrait)",
 	portrait = "Portrait", mirror = "Mirror the portrait",
@@ -63,6 +64,7 @@ local CHOICE_LABELS = {
 	debuffSide = { below = "Below", above = "Above", right = "Right", left = "Left", inside = "On the frame" },
 	growth = { down = "Down", up = "Up", right = "Right", left = "Left" },
 	columnGrowth = { down = "Down", up = "Up", right = "Right", left = "Left" },
+	ownPlace = { first = "First", last = "Last" },
 }
 
 -- Numbers that are a share of something are shown as a percentage.
@@ -259,7 +261,7 @@ local function BuildGeneral(panel)
 		local check = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
 		check:SetSize(24, 24)
 		check.Text:SetFontObject("GameFontHighlight")
-		check.Text:SetText(key == "castbar" and L["Cast bar"] or Defaults.Label(key))
+		check.Text:SetText(key == "castbar" and L["Cast bar"] or key == "buffs" and L["Buffs and debuffs"] or Defaults.Label(key))
 		check:SetScript("OnClick", function(self)
 			ns.Try(function()
 				db().hide[key] = self:GetChecked() and true or false
