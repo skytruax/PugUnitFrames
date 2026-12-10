@@ -296,6 +296,7 @@ local function Status()
 	ns.Print(L["Sealed values"] .. ": " .. DescribeSealing() .. ".")
 	ns.Print(L["Font"] .. ": " .. ns.Style.FontStatus() .. ".")
 	ns.Print(L["Buff reminders"] .. ": " .. ns.Elements.Reminders.Status() .. ".")
+	ns.Print(L["Time on the cast bar"] .. ": " .. ns.Elements.CastBar.Status() .. ".")
 	if #problems == 0 then
 		ns.Print(L["No errors recorded."])
 		return

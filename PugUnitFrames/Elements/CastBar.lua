@@ -9,6 +9,92 @@ local L = ns.L
 
 local CastBar = { name = "CastBar" }
 
+-- The time on the bar ("2.5s / 5s": what is left, and the whole cast) is written by the game.
+-- How long someone else's cast takes is sealed, so the addon could not write it; the game has
+-- a text binding that takes a cast's duration and a text and keeps the one written on the
+-- other. Everything about it is kept apart from the bar: if the game will not make one, or will
+-- not take a cast, the bar is drawn as ever, without numbers, and the refusal is in /pug status.
+local TENTHS_BELOW = 60 -- seconds: a time shorter than this is written with tenths ("2.5s")
+-- The room kept for the numbers at the end of the bar, in letter heights. Text is never
+-- measured here; this is what "10.0s / 10.0s" and "10.0s" take in the addon's font, with a little over.
+local ROOM = { left = 3.4, both = 7.6 }
+-- The time left and the whole, as the game's binding takes a pattern: a place for each number.
+local BOTH = "{} / {}"
+
+-- The game's formatter for a time in seconds, made the first time it is needed.
+local seconds
+local function Seconds()
+	if not seconds then
+		local made = C_StringUtil.CreateSecondsFormatter()
+		made:SetDefaultAbbreviation(Enum.SecondsFormatterAbbreviation.OneLetter)
+		made:SetStripIntervalWhitespace(Enum.SecondsFormatterIntervalWhitespace.Strip)
+		made:SetMillisecondsThreshold(TENTHS_BELOW)
+		seconds = made
+	end
+	return seconds
+end
+
+-- What the pattern's two places are filled with. (The game's names for them are looked up
+-- here and not as the file loads: on a client without them this is reported like any other
+-- refusal, and the file still loads.)
+local function BothNumbers()
+	local property, formatter = Enum.DurationTextBindingProperty, Seconds()
+	return {
+		{ property = property.RemainingDuration, formatter = formatter },
+		{ property = property.TotalDuration, formatter = formatter },
+	}
+end
+
+-- Whether this game writes the pattern as its documentation says. Nobody has seen it do so:
+-- the game's own code only ever asks a binding for the time left. So it is tried once, on a
+-- span of five seconds that is this addon's own and therefore open to read: two numbers have to
+-- come out, and nothing of the pattern. Where they do not, "time left and whole" is the time
+-- left alone, which is the binding doing what the game's own buff icons have it do.
+local writesBoth, trial
+local function WritesBoth()
+	if writesBoth == nil then
+		local ran, written = ns.Try(function()
+			return Sealed.TrialOfTimeFormat(BOTH, BothNumbers(), 5)
+		end)
+		trial = ran and written or nil
+		writesBoth = type(trial) == "string" and not trial:find("{", 1, true) and select(2, trial:gsub("%d+", "")) >= 2
+	end
+	return writesBoth
+end
+
+-- A binding that writes a cast's time on cast.time: one for each of the two ways, made when
+-- it is first wanted and never set up afresh, so that nothing rests on how the game takes a
+-- second set of instructions.
+local function MakeClock(cast, mode)
+	local clock = C_DurationUtil.CreateDurationTextBinding()
+	clock:SetFontString(cast.time)
+	-- Nothing where there is no time to write, and nothing once a cast's time is up.
+	clock:SetZeroDurationText("")
+	clock:SetExpiredText("")
+	if mode == "both" then
+		clock:SetTextFormat(BOTH, BothNumbers())
+	else
+		clock:SetFormatter(Seconds())
+	end
+	cast.clocks[mode] = clock
+end
+
+-- The numbers are given up for this bar: the bar itself goes on as before.
+local function DropClock(cast)
+	cast.clockFailed = true
+	cast.clock = nil
+	cast.parts.clock = nil
+	cast.time:Hide()
+end
+
+-- Has the binding in use stop writing while there is nothing to write. One that will not even
+-- do that is let go of.
+local function Rest(cast)
+	if cast.clock and not ns.Try(cast.clock.SetEnabled, cast.clock, false) then
+		DropClock(cast)
+	end
+end
+
 CastBar.events = {
 	"UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
 	"UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_UPDATE",
@@ -85,13 +171,22 @@ function CastBar.Create(frame)
 	cast.text = cast.bar:CreateFontString(nil, "OVERLAY")
 	cast.text:SetWordWrap(false)
 	cast.text:SetJustifyH("LEFT")
+	cast.time = cast.bar:CreateFontString(nil, "OVERLAY")
+	cast.time:SetWordWrap(false)
+	cast.time:SetJustifyH("RIGHT")
+	cast.time:Hide()
 	cast.shield = cast.bar:CreateTexture(nil, "OVERLAY")
 	cast.shield:SetTexture(ns.ART .. "Mark-Shield")
 	cast.shield:SetAlpha(0)
 	-- What Sealed.CastToParts draws on.
 	cast.parts = { bar = cast.bar, trough = cast.trough, text = cast.text, icon = cast.icon, shield = cast.shield }
+	cast.clocks = {} -- the game's bindings that write the time, by what they write ("left", "both")
 	cast.fading = { cast, cast.shadow.holder }
 	cast:SetScript("OnUpdate", OnUpdate)
+	-- A bar that is put away has nothing to write: the game's binding rests until the next cast.
+	cast:HookScript("OnHide", function()
+		Rest(cast)
+	end)
 	cast:Hide()
 	frame.cast = cast
 end
@@ -135,11 +230,40 @@ function CastBar.Layout(frame, cfg, on)
 	cast.spark:SetWidth(math.max(8, height))
 	Frame.LayoutShadow(cast.shadow, cast)
 
-	Style.SetFont(cast.text, height >= 14 and -1 or -3)
+	-- The time on the bar, where the frame wants it and the game can write it. Each step on its
+	-- own: a refusal is reported, and the bar is laid out without the numbers.
+	local mode = ROOM[cfg.castTime] and cfg.castTime or nil
+	if mode == "both" and not WritesBoth() then
+		mode = "left"
+	end
+	if mode and not cast.clocks[mode] and not cast.clockFailed then
+		cast.clockFailed = not ns.Try(MakeClock, cast, mode)
+	end
+	local clock = mode and not cast.clockFailed and cast.clocks[mode] or nil
+	if cast.clock ~= clock then
+		-- The one that was in use writes no more; a cast on show is handed to the new one below
+		-- (Frame.Layout draws the frame afresh when it is done).
+		Rest(cast)
+		cast.clock = not cast.clockFailed and clock or nil
+	end
+	local numbers = cast.clock ~= nil
+	cast.parts.clock = cast.clock
+	cast.time:SetShown(numbers)
+
+	local delta = height >= 14 and -1 or -3
+	local room = numbers and math.ceil(ROOM[mode] * math.max(6, Style.fontSize + delta)) or 0
+	Style.SetFont(cast.time, delta)
+	cast.time:SetTextColor(theme.text[1], theme.text[2], theme.text[3])
+	cast.time:ClearAllPoints()
+	cast.time:SetPoint("RIGHT", cast.bar, "RIGHT", -(square + 4), 0)
+	cast.time:SetWidth(math.max(1, room))
+
+	-- The spell's name has what is left of the bar: up to the numbers, or up to the shield's place.
+	Style.SetFont(cast.text, delta)
 	cast.text:SetTextColor(theme.text[1], theme.text[2], theme.text[3])
 	cast.text:ClearAllPoints()
 	cast.text:SetPoint("LEFT", cast.bar, "LEFT", 4, 0)
-	cast.text:SetPoint("RIGHT", cast.bar, "RIGHT", -(square + 4), 0)
+	cast.text:SetPoint("RIGHT", cast.bar, "RIGHT", -(square + 4) - (numbers and room + 4 or 0), 0)
 
 	cast.shield:ClearAllPoints()
 	cast.shield:SetPoint("RIGHT", cast.bar, "RIGHT", -2, 0)
@@ -161,6 +285,15 @@ function CastBar.Update(frame, unit, event)
 		Solid(cast)
 		cast.spark:Show()
 		cast:Show()
+		-- The numbers, after the bar and apart from it: a game that will not take the cast for
+		-- them says so once, and this bar goes without from then on.
+		local clock = cast.parts.clock
+		if clock then
+			cast.time:Show()
+			if not ns.Try(Sealed.CastToClock, clock, unit) then
+				DropClock(cast)
+			end
+		end
 		return
 	end
 
@@ -174,6 +307,7 @@ function CastBar.Update(frame, unit, event)
 		cast.text:SetText(L["Interrupted"])
 		cast.shield:SetAlpha(0)
 		cast.spark:Hide()
+		cast.time:Hide()
 		ns.After(INTERRUPT_HOLD, function()
 			if cast.held then
 				cast.held = false
@@ -191,6 +325,20 @@ function CastBar.Update(frame, unit, event)
 	if not cast.held then
 		cast:Hide()
 	end
+end
+
+-- For /pug status: the numbers as the game's formatter writes them, so that a report shows what
+-- players see ("2.5s / 5.0s"), or that this client has no such formatter.
+function CastBar.Status()
+	local ran, formatter = ns.Try(Seconds)
+	if not ran then
+		return L["not available on this client"]
+	end
+	if WritesBoth() then
+		return formatter:Format(2.5) .. " / " .. formatter:Format(5)
+	end
+	-- With what the game made of the pattern for five seconds, for whoever reads the report.
+	return ("%s (%s: %s)"):format(formatter:Format(2.5), L["this client writes the time left only"], tostring(trial))
 end
 
 Frame.Register(CastBar)

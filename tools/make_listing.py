@@ -190,11 +190,13 @@ def shadow_under(canvas, box, blur=14, drop=8, strength=0.55):
 
 
 def cast_bar(canvas, left, top, k, width, height, spell, done, icon, shield=False, interrupted=False,
-             theme=SLATE, texture="Bar-Smooth", font_size=10, locked=False):
-    """A cast bar as CastBar.lua lays it out: icon, timer, spell name, and a shield at the end
-    while the cast cannot be interrupted. An interrupted one is full and red for a moment.
+             theme=SLATE, texture="Bar-Smooth", font_size=10, locked=False, whole=2.5, numbers="both"):
+    """A cast bar as CastBar.lua lays it out: icon, timer, spell name, the time left and the
+    whole cast in numbers before the end of the bar, and a shield at the end while the cast
+    cannot be interrupted. An interrupted one is full and red for a moment, without numbers.
     `locked` draws it in the greyed orange a frame can give a cast that cannot be interrupted
-    (the target and the focus do, as they start)."""
+    (the target and the focus do, as they start). `whole` is the cast's length in seconds and
+    `numbers` what is written of it: "both", "left" or None."""
     px = max(1, round(k))
     w, h = round(width * k), round(height * k)
     tone = theme["tone"]
@@ -224,6 +226,11 @@ def cast_bar(canvas, left, top, k, width, height, spell, done, icon, shield=Fals
         under[..., :3] = np.clip(under[..., :3] + np.asarray(lit.getchannel("A"), np.float32)[..., None], 0, 255)
         canvas.paste(Image.fromarray(under.astype(np.uint8), "RGBA"), box[:2])
     label(canvas, (bar_left + 4 * k, top + h / 2), "Interrupted" if interrupted else spell, font_size * k, theme["text"])
+    if numbers and not interrupted:  # written by the game in the game; here, in the words its formatter uses
+        written = "%.1fs" % (whole * (1 - done))
+        if numbers == "both":
+            written += " / %.1fs" % whole
+        label(canvas, (left + w - px - square - 4 * k, top + h / 2), written, font_size * k, theme["text"], anchor="rm")
     if shield and not interrupted:
         canvas.alpha_composite(art("Mark-Shield").resize((square, square), Image.LANCZOS), (left + w - px - square - round(2 * k), top + px))
     return top + h

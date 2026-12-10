@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.9
+
+New, asked for by a player:
+
+- **The cast's time in numbers.** A cast bar now says how much of the cast is left and how long the whole cast is, at the end of the bar: "2.5s / 5.0s". It counts down for a cast and for a channel alike, on your own bar and on your target's, your focus's and your party's. "Time on the cast bar" (Options > Frames > Bars) is a setting of each frame's cast bar: None, Time left, or Left / total. It starts with both numbers on the player, the target and the focus, and with the time left alone on the pet and the party, whose bars are shorter. That goes for settings you already have too: pick None where you liked the bar without.
+
+Good to know:
+
+- The numbers are written by the game itself. In a fight the game does not tell an addon how long someone else's cast takes, so this addon hands the cast to the game's own text writer and never sees the time. The spell's name has the room the numbers leave, so a long name is cut a little earlier.
+- `/pug status` has a new line, "Time on the cast bar", that shows the numbers as your game writes them. If a cast bar of yours has no numbers, send that line and the errors under it.
+
 ## v0.3.8
 
 New:

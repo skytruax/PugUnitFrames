@@ -1,4 +1,4 @@
-![Pug Unit Frames: the pug emblem and the name over a party of four, the player casting, a hostile target and a corner of a raid, in a forge hall where a dwarf stands with his hammer before the furnace](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/01-hero.jpg?v=0.3.5)
+![Pug Unit Frames: the pug emblem and the name over a party of four, the player casting, a hostile target and a corner of a raid, in a forge hall where a dwarf stands with his hammer before the furnace](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/01-hero.jpg?v=0.3.9)
 
 ## Unit frames in the PitBull tradition, for Forever. Light, and ready the moment you log in.
 
@@ -18,7 +18,7 @@ Player, target, target of target, focus, pet, party and raid. Switch each one of
 
 You, your target, your focus and each party member have a portrait. A character's first name and surname are both written, on a line of their own wherever a frame has the height, which is also where a long creature name fits without being cut short; a raid frame writes the first name over the surname. An elite or rare creature has the game's own dragon beside its level, and a creature that one of your quests needs carries Questie's icon in the corner of the frame, if you run Questie.
 
-![A game screen with all seven frames labeled: raid, party, focus, pet, player, target and target of target](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/02-frames.jpg?v=0.3.5)
+![A game screen with all seven frames labeled: raid, party, focus, pet, player, target and target of target](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/02-frames.jpg?v=0.3.9)
 
 ### Your group, at a glance
 
@@ -30,15 +30,15 @@ Party and raid frames tell you what you need without a second look: an outline o
 
 In a fight, Forever seals much of what a unit frame shows: an addon is handed health, names and casts that it can pass on to be drawn and may not read, and buffs and debuffs it may not even ask about. Pug Unit Frames is written around that: sealed values go straight to the game's own drawing, buffs and debuffs are drawn by the game's own aura container on buttons the addon dresses, and someone who joins your group mid-pull gets a working frame at once. It includes no library and no other addon's code.
 
-![A checklist of what keeps working in a fight, beside a hostile target with debuffs by kind, a threat outline and a shielded cast bar](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/04-combat.jpg?v=0.3.8)
+![A checklist of what keeps working in a fight, beside a hostile target with debuffs by kind, a threat outline and a shielded cast bar](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/04-combat.jpg?v=0.3.9)
 
 ### Buffs, debuffs and cast bars
 
-Icons show their time left, as a sweep or as a number, and their stacks. Debuffs are rimmed in the color of their kind (magic, curse, disease, poison), and you can show only your own, buffs or debuffs. Buffs and debuffs each go where you want them: above, below or beside a frame, or on the frame itself. A cast bar fills for a cast and drains for a channel with a bright edge on the end of its fill, and flashes red when the cast is interrupted. A cast that cannot be interrupted has a shield on the end of its bar, and on your target and your focus the bar is a gray orange in place of the cast's gold, so you know before you reach for an interrupt.
+Icons show their time left, as a sweep or as a number, and their stacks. Debuffs are rimmed in the color of their kind (magic, curse, disease, poison), and you can show only your own, buffs or debuffs. Buffs and debuffs each go where you want them: above, below or beside a frame, or on the frame itself. A cast bar fills for a cast and drains for a channel with a bright edge on the end of its fill, and flashes red when the cast is interrupted. A cast that cannot be interrupted has a shield on the end of its bar, and on your target and your focus the bar is a gray orange in place of the cast's gold, so you know before you reach for an interrupt. The bar says in numbers how much of the cast is left and how long the whole cast is ("2.5s / 5.0s"), or the time left alone, or neither: your choice, bar by bar.
 
 The buffs your own class keeps up (a mage's Arcane Intellect and armor, a paladin's blessing and aura, a hunter's aspect) each have a place at the end of your player frame: the icon with its time left while the buff is on you, gray and blinking while it is not, in a fight too.
 
-![Debuff icons rimmed in the color of their kind, a class buff lit and the same buff gray while it is missing, the three states of a cast bar, and the four places icons can go](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/05-auras.jpg?v=0.3.8)
+![Debuff icons rimmed in the color of their kind, a class buff lit and the same buff gray while it is missing, the three states of a cast bar, and the four places icons can go](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/05-auras.jpg?v=0.3.9)
 
 ### Three looks, three textures
 

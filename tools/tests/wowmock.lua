@@ -474,6 +474,13 @@ function DURATION_METHODS:EvaluateRemainingDuration(curve)
 	assert(type(curve) == "table" and curve.points and not curve.isColor, "EvaluateRemainingDuration needs a number curve")
 	return Through(curve, math.max(0, span.start + span.length - M.now), span.sealed)
 end
+-- A span of the addon's own: from a start, for a length. Nothing about it is sealed.
+function DURATION_METHODS:SetTimeFromStart(start, length, modRate)
+	Plain("SetTimeFromStart", start, length, modRate)
+	assert(type(start) == "number" and type(length) == "number", "SetTimeFromStart needs a start and a length")
+	local span = durationSpan[self]
+	span.start, span.length, span.sealed = start, length, false
+end
 local DURATION = {
 	__index = function(_, key)
 		local method = DURATION_METHODS[key]
@@ -497,6 +504,198 @@ end
 
 function M.SpanOf(duration)
 	return durationSpan[duration]
+end
+
+---------------------------------------------------------------------------
+-- A time written on a text by the game
+---------------------------------------------------------------------------
+-- The game's formatter for a time in seconds (C_StringUtil.CreateSecondsFormatter) and its
+-- duration text binding (C_DurationUtil.CreateDurationTextBinding): given a duration object, a
+-- text and a format, the game keeps the time written on the text. Only what the addon uses is
+-- here, and each call is checked against the generated documentation. What the formatter's
+-- words look like in the game is not written down anywhere: "2.5s" here is this model's.
+Enum.SecondsFormatterAbbreviation = { None = 0, Truncate = 1, OneLetter = 2 }
+Enum.SecondsFormatterIntervalWhitespace = { Preserve = 0, Strip = 1, StripIgnoreLocale = 2 }
+Enum.DurationTextBindingProperty = { RemainingDuration = 0, RemainingPercent = 1, ElapsedDuration = 2, ElapsedPercent = 3, TotalDuration = 4, StartTime = 5, EndTime = 6 }
+
+local function OneOf(enum, value)
+	for _, known in pairs(enum) do
+		if known == value then
+			return true
+		end
+	end
+	return false
+end
+
+local SECONDS = {}
+SECONDS.__index = function(_, key)
+	return SECONDS[key] or error("this model's seconds formatters have no '" .. tostring(key) .. "'", 2)
+end
+function SECONDS:SetDefaultAbbreviation(abbreviation)
+	Plain("SetDefaultAbbreviation", abbreviation)
+	assert(OneOf(Enum.SecondsFormatterAbbreviation, abbreviation), "SetDefaultAbbreviation: not an abbreviation")
+	rawset(self, "abbreviation", abbreviation)
+end
+function SECONDS:SetStripIntervalWhitespace(strip)
+	Plain("SetStripIntervalWhitespace", strip)
+	assert(OneOf(Enum.SecondsFormatterIntervalWhitespace, strip), "SetStripIntervalWhitespace: not a whitespace mode")
+	rawset(self, "strip", strip ~= Enum.SecondsFormatterIntervalWhitespace.Preserve)
+end
+function SECONDS:SetMillisecondsThreshold(threshold)
+	Plain("SetMillisecondsThreshold", threshold)
+	assert(type(threshold) == "number" and threshold >= 0, "SetMillisecondsThreshold needs a number")
+	rawset(self, "tenthsBelow", threshold)
+end
+local function WriteSeconds(formatter, value)
+	local short = rawget(formatter, "abbreviation") == Enum.SecondsFormatterAbbreviation.OneLetter
+	local gap = rawget(formatter, "strip") and "" or " "
+	if value < (rawget(formatter, "tenthsBelow") or 0) then
+		return ("%.1f"):format(value) .. gap .. (short and "s" or "sec")
+	elseif value < 60 then
+		return ("%d"):format(math.ceil(value)) .. gap .. (short and "s" or "sec")
+	end
+	return ("%d"):format(math.floor(value / 60)) .. gap .. (short and "m" or "min")
+end
+function SECONDS:Format(value, abbreviation)
+	Plain("SecondsFormatter:Format", value, abbreviation)
+	assert(type(value) == "number", "Format needs a number of seconds")
+	return WriteSeconds(self, value)
+end
+
+C_StringUtil.CreateSecondsFormatter = function()
+	return setmetatable({}, SECONDS)
+end
+
+local BINDING = {}
+BINDING.__index = function(_, key)
+	return BINDING[key] or error("this model's duration text bindings have no '" .. tostring(key) .. "'", 2)
+end
+M.durationBindings = {}
+
+-- What the game makes of a binding's duration through its format, and whether that is sealed
+-- (it is, if the duration is). M.bindingsIgnorePatterns stands for a client that does not fill
+-- a pattern's places, as the simulator does not: the pattern comes out as it went in, while a
+-- binding given a plain formatter writes the time left as ever.
+local function Compose(binding)
+	local components = rawget(binding, "components")
+	if not components then
+		return nil
+	end
+	local span = rawget(binding, "duration") and durationSpan[rawget(binding, "duration")]
+	local sealed = span and span.sealed
+	if not span or span.length == 0 then
+		if rawget(binding, "zeroText") ~= nil then
+			return rawget(binding, "zeroText"), sealed
+		end
+	elseif M.now >= span.start + span.length and rawget(binding, "expiredText") ~= nil then
+		return rawget(binding, "expiredText"), sealed
+	end
+	if M.bindingsIgnorePatterns and rawget(binding, "patterned") then
+		return rawget(binding, "format"), sealed
+	end
+	local length = span and span.length or 0
+	local left = span and math.max(0, span.start + span.length - M.now) or 0
+	local values = {
+		[Enum.DurationTextBindingProperty.RemainingDuration] = left,
+		[Enum.DurationTextBindingProperty.ElapsedDuration] = length - left,
+		[Enum.DurationTextBindingProperty.TotalDuration] = length,
+	}
+	local index = 0
+	local written = rawget(binding, "format"):gsub("{}", function()
+		index = index + 1
+		local component = components[index]
+		return WriteSeconds(component.formatter, values[component.property] or error("this model does not write that property of a duration"))
+	end)
+	return written, sealed
+end
+
+-- What the game does on a tick, or when asked: the text, written on the binding's font string.
+local function WriteBinding(binding)
+	local text = rawget(binding, "fontString")
+	local written, sealed = Compose(binding)
+	if text and written ~= nil then
+		text.text = SealIf(sealed, written)
+	end
+end
+
+function BINDING:SetFontString(text)
+	assert(type(text) == "table" and text.widget == "FontString", "SetFontString needs a font string")
+	rawset(self, "fontString", text)
+end
+-- SecretArguments = "AllowedWhenUntainted", as on StatusBar:SetTimerDuration, which takes the
+-- duration of someone else's cast from addon code: the object is not itself a sealed value.
+-- M.bindingsRefuseSealed stands for a client that draws the line elsewhere.
+function BINDING:SetDuration(duration)
+	assert(IsDuration(duration), "SetDuration needs a duration object")
+	if M.bindingsRefuseSealed and durationSpan[duration].sealed and insecure() then
+		error("DurationTextBinding:SetDuration(): secret values are not allowed from tainted code", 2)
+	end
+	rawset(self, "duration", duration)
+end
+function BINDING:SetTextFormat(format, components)
+	Plain("SetTextFormat", format)
+	assert(type(format) == "string" and type(components) == "table", "SetTextFormat needs a format string and its components")
+	local places = select(2, format:gsub("{}", "{}"))
+	assert(places == #components, "SetTextFormat: " .. places .. " placeholders for " .. #components .. " components")
+	for _, component in ipairs(components) do
+		assert(OneOf(Enum.DurationTextBindingProperty, component.property), "SetTextFormat: not a property of a duration")
+		assert(getmetatable(component.formatter) == SECONDS, "SetTextFormat: a component needs a numeric formatter")
+	end
+	rawset(self, "format", format)
+	rawset(self, "components", components)
+	rawset(self, "patterned", true)
+end
+-- "Configures the text format ... to display the remaining duration using the supplied formatter."
+function BINDING:SetFormatter(formatter)
+	assert(getmetatable(formatter) == SECONDS, "SetFormatter needs a numeric formatter")
+	rawset(self, "format", "{}")
+	rawset(self, "components", { { property = Enum.DurationTextBindingProperty.RemainingDuration, formatter = formatter } })
+	rawset(self, "patterned", false)
+end
+-- "Returns the text that would currently be assigned to the configured font string." Sealed
+-- when the duration is.
+function BINDING:GetFormattedText()
+	local written, sealed = Compose(self)
+	-- M.bindingsSealEverything: a client that hands every such text back sealed, whatever it is of.
+	return SealIf(sealed or M.bindingsSealEverything, written or "")
+end
+function BINDING:SetEnabled(enabled)
+	Plain("SetEnabled", enabled)
+	assert(type(enabled) == "boolean", "SetEnabled needs a boolean")
+	rawset(self, "enabled", enabled)
+end
+function BINDING:IsEnabled() return rawget(self, "enabled") end
+function BINDING:SetExpiredText(text)
+	assert(text == nil or type(text) == "string", "SetExpiredText needs a string or nil")
+	rawset(self, "expiredText", text)
+end
+function BINDING:SetZeroDurationText(text)
+	assert(text == nil or type(text) == "string", "SetZeroDurationText needs a string or nil")
+	rawset(self, "zeroText", text)
+end
+function BINDING:UpdateFontString() WriteBinding(self) end
+
+C_DurationUtil = {
+	-- "Creates a zero duration container that can represent a time span."
+	CreateDuration = function()
+		M.durationsMade = (M.durationsMade or 0) + 1
+		return Duration(0, 0, false)
+	end,
+	CreateDurationTextBinding = function()
+		local binding = setmetatable({}, BINDING)
+		rawset(binding, "enabled", false)
+		M.durationBindings[#M.durationBindings + 1] = binding
+		return binding
+	end,
+}
+
+-- A tick: every binding that is switched on writes its time.
+function M.TickDurationBindings()
+	for _, binding in ipairs(M.durationBindings) do
+		if rawget(binding, "enabled") then
+			M.Secure(WriteBinding, binding)
+		end
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -1393,6 +1592,7 @@ function M.Advance(seconds)
 		end
 	end
 	M.FillAuraContainers()
+	M.TickDurationBindings()
 	local waiting = M.timers
 	M.timers = {}
 	for _, timer in ipairs(waiting) do

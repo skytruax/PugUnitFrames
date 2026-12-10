@@ -397,6 +397,40 @@ function Sealed.CastToParts(parts, unit)
 	return true, castBarID
 end
 
+-- Hands the unit's cast or channel to a text binding of the game's (CastBar.lua makes one where
+-- a frame wants the cast's time in numbers), which from then on writes the time on its text by
+-- itself. How long another unit's cast takes is sealed: it goes from the game to the game.
+function Sealed.CastToClock(clock, unit)
+	local duration = UnitCastingDuration(unit)
+	if IsPlainNil(duration) then
+		duration = UnitChannelDuration(unit)
+		if IsPlainNil(duration) then
+			clock:SetEnabled(false)
+			return
+		end
+	end
+	clock:SetDuration(duration)
+	clock:SetEnabled(true)
+	clock:UpdateFontString()
+end
+
+-- What the game writes through a text binding given this pattern, for a span of `length`
+-- seconds that begins now. The span is this addon's own, so nothing about it is sealed and the text can be
+-- read: it shows whether the game takes the pattern as documented. Nil if the game seals the
+-- text all the same.
+function Sealed.TrialOfTimeFormat(pattern, components, length)
+	local span = C_DurationUtil.CreateDuration()
+	span:SetTimeFromStart(GetTime(), length)
+	local binding = C_DurationUtil.CreateDurationTextBinding()
+	binding:SetDuration(span)
+	binding:SetTextFormat(pattern, components)
+	local written = binding:GetFormattedText()
+	if issecretvalue(written) then
+		return nil
+	end
+	return written
+end
+
 -- Looks at a cast that is on show again: returns false if the unit is plainly not casting any
 -- more, and otherwise makes the regions see-through once the cast's time is up. The game does not
 -- always say that a cast has ended (a party member out of sight; players report a hunter's Aimed

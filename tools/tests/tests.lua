@@ -4805,3 +4805,248 @@ Test("any mix of the settings around them lays the reminders out without an erro
 		Equal(0, #M.blocked, "round " .. round .. ": nothing refused")
 	end
 end)
+
+---------------------------------------------------------------------------
+-- The cast's time in numbers
+---------------------------------------------------------------------------
+Test("a cast's time stands on its bar in numbers, what is left and the whole, written by the game", function()
+	local ns = Login()
+	local cast = PugUnitFrames_player.cast
+	False(cast.time:IsVisible(), "no cast, no numbers")
+	Cast("player", { name = "Heal", icon = 3, start = M.now, length = 2.5, id = 4 })
+	True(cast.time:IsVisible())
+	PlainValue(cast.time.text, "the player's own cast is open")
+	Equal("2.5s / 2.5s", cast.time.text, "written at once, not a tick later")
+	M.Advance(1)
+	Equal("1.5s / 2.5s", cast.time.text, "and kept by the game as time passes")
+	True(cast.clock:IsEnabled())
+	Equal("RIGHT", cast.time.justify, "at the end of the bar")
+
+	Cast("player", nil)
+	False(cast:IsShown())
+	False(cast.clock:IsEnabled(), "a bar that is put away has the game write nothing")
+	Cast("player", { name = "Smite", icon = 4, start = M.now, length = 2, id = 5 })
+	Equal("2.0s / 2.0s", cast.time.text, "the next cast has its own time")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("someone else's cast has its numbers too: the time is sealed, and goes from the game to the game", function()
+	local ns = Login()
+	M.SetCombat(true)
+	Target(HOGGER)
+	local cast = PugUnitFrames_target.cast
+	Cast("target", { name = "Fireball", icon = 135812, start = M.now, length = 3, id = 7 })
+	M.Advance(0.5)
+	True(cast.time:IsVisible())
+	Sealed(cast.time.text, "the addon could not have written this")
+	Equal("2.5s / 3.0s", Value(cast.time.text))
+	Equal(3, M.SpanOf(cast.bar.timer.duration).length, "the bar runs as before")
+	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a channel counts down the same way, and the party's bars start with the time left alone", function()
+	local ns = Login()
+	Party(2)
+	local button = PartyButton(ns, 1)
+	ns.db.units.party.castbar = true
+	ns.Refresh()
+	local cast = button.cast
+	Cast("party1", { name = "Mind Flay", icon = 9, start = M.now, length = 3, id = 2, channel = true })
+	M.Advance(1)
+	Equal("2.0s", Value(cast.time.text), "what is left of the channel")
+	Equal("left", ns.db.units.party.castTime)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the numbers are a setting of each cast bar, and the spell's name has the room they leave", function()
+	local ns = Login()
+	local cast, cfg = PugUnitFrames_player.cast, ns.db.units.player
+	local square = cfg.castHeight - 2
+	local size = ns.db.fontSize - 1
+	Equal("both", cfg.castTime)
+	local room = math.ceil(7.6 * size)
+	Equal(room, cast.time:GetWidth(), "room for the time left and the whole")
+	Equal(-(square + 4), cast.time.anchors[1][4], "before the shield's place")
+	Equal(-(square + 4) - (room + 4), cast.text.anchors[2][4], "the name ends before the numbers")
+
+	cfg.castTime = "left"
+	ns.Refresh()
+	Cast("player", { name = "Heal", icon = 3, start = M.now, length = 2.5, id = 4 })
+	Equal("2.5s", cast.time.text, "the time left alone")
+	Equal(math.ceil(3.4 * size), cast.time:GetWidth(), "which takes less room")
+
+	cfg.castTime = "none"
+	ns.Refresh()
+	False(cast.time:IsVisible(), "switched off")
+	Equal(nil, cast.clock, "no binding is in use")
+	False(cast.clocks.left:IsEnabled() or cast.clocks.both:IsEnabled(), "and the game writes nothing")
+	Equal(-(square + 4), cast.text.anchors[2][4], "the name has the bar up to the shield's place, as before")
+	Cast("player", { name = "Smite", icon = 4, start = M.now, length = 2, id = 5 })
+	M.Advance(0.5)
+	False(cast.time:IsVisible())
+	Equal("2.5s", cast.time.text, "nothing new was written")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the numbers start on: time left and whole on player, target and focus, time left on pet and party, also for settings that exist", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { player = { width = 250 }, party = { castbar = true } } } } }
+	local ns = Login()
+	local units = ns.db.units
+	Equal("both", units.player.castTime)
+	Equal("both", units.target.castTime)
+	Equal("both", units.focus.castTime)
+	Equal("left", units.pet.castTime)
+	Equal("left", units.party.castTime)
+	Equal(nil, units.raid.castTime, "frames without a cast bar have no such setting")
+	Equal(nil, units.targettarget.castTime)
+	Equal(250, units.player.width, "and what was set is kept")
+end)
+
+Test("an interrupted cast shows no numbers while it stands in red, and the next cast has them again", function()
+	local ns = Login()
+	local cast = PugUnitFrames_player.cast
+	Cast("player", { name = "Heal", icon = 3, start = M.now, length = 2, id = 4 })
+	M.units.player.cast = nil
+	M.Fire("UNIT_SPELLCAST_INTERRUPTED", "player")
+	True(cast:IsShown(), "held")
+	False(cast.time:IsVisible(), "no time beside the word Interrupted")
+	Cast("player", { name = "Smite", icon = 4, start = M.now, length = 2, id = 6 })
+	True(cast.time:IsVisible())
+	Equal("2.0s / 2.0s", cast.time.text)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("on a client without the game's formatter the cast bar is drawn as ever, without numbers", function()
+	C_StringUtil.CreateSecondsFormatter = nil
+	local ns = Login()
+	Target(HOGGER)
+	local cast = PugUnitFrames_target.cast
+	Cast("target", { name = "Fireball", icon = 135812, start = M.now, length = 2.5, id = 7 })
+	True(cast:IsShown(), "the bar is there")
+	Equal("Fireball", Value(cast.text.text))
+	False(cast.time:IsVisible(), "the numbers are not")
+	True(PugUnitFrames_target.active.CastBar, "and the element stays on")
+	local square = ns.db.units.target.castHeight - 2
+	Equal(-(square + 4), cast.text.anchors[2][4], "the name has the whole bar")
+	True(#ns.GetProblems() > 0, "the refusal is on the list")
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Time on the cast bar: not available on this client."))
+	M.luaErrors = {} -- expected in this scenario
+end)
+
+Test("on a client without the game's text binding the cast bar is drawn as ever, without numbers", function()
+	C_DurationUtil.CreateDurationTextBinding = nil
+	local ns = Login()
+	local cast = PugUnitFrames_player.cast
+	Cast("player", { name = "Heal", icon = 3, start = M.now, length = 2, id = 4 })
+	True(cast:IsShown())
+	False(cast.time:IsVisible())
+	True(PugUnitFrames_player.active.CastBar)
+	-- The list keeps one entry for an error and counts how often it came.
+	local function Said()
+		local times = 0
+		for _, problem in ipairs(ns.GetProblems()) do
+			times = times + problem.count
+		end
+		return times
+	end
+	local before = Said()
+	True(before > 0, "said once for each bar")
+	ns.Refresh()
+	Cast("player", { name = "Smite", icon = 4, start = M.now, length = 2, id = 5 })
+	Equal(before, Said(), "and not again with every layout and every cast")
+	M.luaErrors = {} -- expected in this scenario
+end)
+
+Test("a game that will not take someone else's cast for the numbers still has the bar, and is asked once", function()
+	M.bindingsRefuseSealed = true
+	local ns = Login()
+	Target(HOGGER)
+	local cast = PugUnitFrames_target.cast
+	Cast("target", { name = "Fireball", icon = 135812, start = M.now, length = 2.5, id = 7 })
+	True(cast:IsShown(), "the bar is up")
+	Equal(2.5, M.SpanOf(cast.bar.timer.duration).length, "and runs")
+	False(cast.time:IsVisible(), "without numbers")
+	local problems = ns.GetProblems()
+	Equal(1, #problems, "the refusal is on the list")
+	Equal(1, problems[1].count)
+	Cast("target", { name = "Shadow Bolt", icon = 1, start = M.now, length = 3, id = 8 })
+	True(cast:IsShown())
+	Equal(1, ns.GetProblems()[1].count, "the second cast does not ask again")
+
+	-- The player's own cast is open, and has its numbers all the same.
+	local own = PugUnitFrames_player.cast
+	Cast("player", { name = "Heal", icon = 3, start = M.now, length = 2, id = 4 })
+	Equal("2.0s / 2.0s", own.time.text)
+	M.luaErrors = {} -- expected in this scenario
+end)
+
+Test("whether the game fills the two-number pattern is tried once, on a span of the addon's own", function()
+	local ns = Login()
+	Equal(1, M.durationsMade, "one trial")
+	for _ = 1, 5 do
+		ns.Refresh()
+	end
+	Target(HOGGER)
+	Cast("target", { name = "Fireball", icon = 135812, start = M.now, length = 3, id = 7 })
+	Equal(1, M.durationsMade, "however often the frames are laid out and whoever casts")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a game that does not fill the pattern writes the time left alone, where both were asked for", function()
+	M.bindingsIgnorePatterns = true -- the simulator is such a client: "{} / {}" comes out as it went in
+	local ns = Login()
+	local cast, cfg = PugUnitFrames_player.cast, ns.db.units.player
+	Equal("both", cfg.castTime, "the setting is left as it is")
+	Cast("player", { name = "Heal", icon = 3, start = M.now, length = 2.5, id = 4 })
+	M.Advance(1)
+	Equal("1.5s", cast.time.text, "the time left, and no pattern on the bar")
+	Equal(math.ceil(3.4 * (ns.db.fontSize - 1)), cast.time:GetWidth(), "in the room that takes")
+	Equal(0, #ns.GetProblems(), "which is no error")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Time on the cast bar: 2.5s (this client writes the time left only: {} / {})."), "and the status says what came of the trial")
+end)
+
+Test("a game that hands even the trial's text back sealed is not looked into, and writes the time left alone", function()
+	M.bindingsSealEverything = true
+	local ns = Login()
+	local cast = PugUnitFrames_player.cast
+	Cast("player", { name = "Heal", icon = 3, start = M.now, length = 2.5, id = 4 })
+	Equal("2.5s", cast.time.text, "what cannot be checked is not relied on")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Time on the cast bar: 2.5s (this client writes the time left only: nil)."), "nothing sealed is carried along, into the report or anywhere")
+	Equal(0, #ns.GetProblems(), "and a sealed text is left alone")
+end)
+
+Test("each way of writing the time has a binding of its own, and only the one in use writes", function()
+	local ns = Login()
+	local cast, cfg = PugUnitFrames_player.cast, ns.db.units.player
+	local both = cast.clocks.both
+	True(both and cast.clock == both)
+	Cast("player", { name = "Heal", icon = 3, start = M.now, length = 10, id = 4 })
+	cfg.castTime = "left"
+	ns.Refresh()
+	local left = cast.clocks.left
+	True(left and left ~= both, "a second binding, the first not set up afresh")
+	Equal(left, cast.clock)
+	False(both:IsEnabled(), "the first rests")
+	True(left:IsEnabled(), "and the cast on show went to the second")
+	M.Advance(1)
+	Equal("9.0s", cast.time.text)
+	cfg.castTime = "both"
+	ns.Refresh()
+	Equal(both, cast.clock, "back to the first, which was kept")
+	False(left:IsEnabled())
+	M.Advance(1)
+	Equal("8.0s / 10.0s", cast.time.text)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status shows the numbers as the game's own formatter writes them", function()
+	local ns = Login()
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Time on the cast bar: 2.5s / 5.0s."))
+	Equal(0, #ns.GetProblems())
+end)

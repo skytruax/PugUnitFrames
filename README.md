@@ -116,7 +116,8 @@ the bar when there is more shield than room; combo points on the target for rogu
 druids, a druid's mana under the form's bar, a hunter's pet's mood, and totems under the player for
 shamans, sent away with a right click; party frames when you are alone, if you like to see yourself
 there, first or last among them, in order of role if you like; a tank's and a healer's health bar
-each in a color of their own on party and raid frames, if you switch that on; a reminder at the
+each in a color of their own on party and raid frames, if you switch that on; the time left of a
+cast and the whole cast in numbers on its bar ("2.5s / 5.0s"), or the time left alone; a reminder at the
 end of the player frame of the buffs your class keeps up (Arcane Intellect, a blessing, an aspect),
 lit with its time left while the buff is on and gray and blinking while it is not; a player frame
 that fades when nothing is going on; English, German, Spanish and French.
