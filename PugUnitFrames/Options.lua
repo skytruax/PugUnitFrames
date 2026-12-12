@@ -31,7 +31,7 @@ local SETTING_LABELS = {
 	portrait = "Portrait", mirror = "Mirror the portrait",
 	buffs = "Buffs shown", debuffs = "Debuffs shown", myBuffs = "Only my buffs", myDebuffs = "Only my debuffs",
 	auraSize = "Icon size", auraPerRow = "Icons per row", buffSide = "Buffs go", debuffSide = "Debuffs go",
-	reminders = "Remind me of missing class buffs",
+	reminders = "Remind me of missing class buffs", reminderSide = "Reminders go",
 	castbar = "Cast bar", castHeight = "Cast bar height",
 	castLocked = "Green if interruptible, else red", castTime = "Time on the cast bar",
 	threat = "Outline when attacked", range = "Fade when out of range", heals = "Healing on its way",
@@ -67,6 +67,7 @@ local CHOICE_LABELS = {
 	columnGrowth = { down = "Down", up = "Up", right = "Right", left = "Left" },
 	ownPlace = { first = "First", last = "Last" },
 	castTime = { none = "None", left = "Time left", both = "Left / total" },
+	reminderSide = { right = "Right", left = "Left" },
 }
 
 -- Numbers that are a share of something are shown as a percentage.

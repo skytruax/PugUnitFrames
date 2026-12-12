@@ -72,7 +72,7 @@ Click a frame to target, with Shift, Ctrl or Alt held as well, and right-click f
 - The in-combat mark has its own switch on every frame (Options > Frames > Marks).
 - On party and raid frames a tank's health bar can be blue and a healer's green ("Color tanks and healers by role", Options > Frames > Party or Raid > Bars), and if you include yourself among the party frames you choose whether you stand first or last.
 - The game's own rows of buff and debuff icons can step aside too, once yours are on the player frame: tick "Buffs and debuffs" under Options > AddOns > Pug Unit Frames.
-- Mages, priests, druids, paladins, warlocks and hunters are reminded of their class's own buffs at the end of the player frame: a gray, blinking icon while one is missing. "Remind me of missing class buffs" (Options > Frames > Player > Icons) switches it off.
+- Mages, priests, druids, paladins, warlocks and hunters are reminded of their class's own buffs at the end of the player frame: a gray, blinking icon while one is missing. "Remind me of missing class buffs" (Options > Frames > Player > Icons) switches it off, and "Reminders go" beside it puts them at the left end or the right.
 - The game protects unit frames while you fight. They can be moved and sized out of combat; a change you make in a fight happens when it ends.
 - Made with controller play in mind: it hooks none of the game's code and leaves its menus alone, and the game's own target frame, which the controller's menu on your target belongs to, is set aside unseen and not hidden, so that menu still opens.
 - Questie's quest icon needs Questie. In a dungeon the game does not tell addons which creature a unit is, so there is no icon there.

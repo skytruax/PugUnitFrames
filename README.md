@@ -119,8 +119,9 @@ shamans, sent away with a right click; party frames when you are alone, if you l
 there, first or last among them, in order of role if you like; a tank's and a healer's health bar
 each in a color of their own on party and raid frames, if you switch that on; the time left of a
 cast and the whole cast in numbers on its bar ("2.5s / 5.0s"), or the time left alone; a reminder at the
-end of the player frame of the buffs your class keeps up (Arcane Intellect, a blessing, an aspect),
-lit with its time left while the buff is on and gray and blinking while it is not; a player frame
+end of the player frame, the right or the left as you like, of the buffs your class keeps up
+(Arcane Intellect, a blessing, an aspect), lit with its time left while the buff is on and gray and
+blinking while it is not; a player frame
 that fades when nothing is going on; English, German, Spanish and French.
 
 A click on a frame targets the unit, with Shift, Ctrl or Alt held as well, and a right click opens

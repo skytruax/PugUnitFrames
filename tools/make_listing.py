@@ -417,13 +417,7 @@ def frame(canvas, left, top, k, width, height, power_height, name, colour, share
             over(layer, game_icons.mark(raid_mark).resize((big, big), Image.LANCZOS), left + w / 2 - big / 2, top - big / 2)
 
     bottom = top + h
-    if cast:
-        spell, done, cast_icon = cast
-        cast_top = bottom + round(3 * k)
-        if shadow:
-            shadow_under(canvas, (left, cast_top, left + w, cast_top + round(cast_height * k)), blur=10, drop=6, strength=0.45)
-        bottom = cast_bar(layer, left, cast_top, k, width, cast_height, spell, done, cast_icon, shield, False, theme, texture, font_size - 1, locked)
-    if points:  # combo points: five pips under the plate, some of them filled
+    if points:  # combo points: five pips right under the plate, some of them filled
         pip_h, gap = round(5 * k), round(2 * k)
         pip_top = bottom + round(3 * k)
         pip_w = (w - gap * 4) / 5
@@ -433,6 +427,12 @@ def frame(canvas, left, top, k, width, height, power_height, name, colour, share
             if index < points:
                 layer.alpha_composite(bar_fill(pip_w, pip_h, (245, 199, 64)), (x0, pip_top))
         bottom = pip_top + pip_h
+    if cast:  # under the pips, where there are any (since 0.3.11)
+        spell, done, cast_icon = cast
+        cast_top = bottom + round(3 * k)
+        if shadow:
+            shadow_under(canvas, (left, cast_top, left + w, cast_top + round(cast_height * k)), blur=10, drop=6, strength=0.45)
+        bottom = cast_bar(layer, left, cast_top, k, width, cast_height, spell, done, cast_icon, shield, False, theme, texture, font_size - 1, locked)
 
     # Icons, as the game's aura container lays them out for Auras.lua: the debuffs first, the
     # buffs after them, on a fresh row where they share a side.

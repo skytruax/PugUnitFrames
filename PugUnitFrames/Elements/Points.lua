@@ -1,9 +1,13 @@
 local ADDON, ns = ...
 
--- Combo points on the target: a row of five pips under the plate.
+-- Combo points on the target: a row of five pips right under the plate.
 --
 -- How many there are can come back sealed, so the count is never looked at. Pip i is a little
 -- status bar that runs from i-1 to i: the game fills it once there are i points.
+--
+-- The row is always there, filled or not, so it lies against the plate, and the cast bar, which
+-- comes and goes, under it. (Up to 0.3.10 it was the other way round, and the pips hung a cast
+-- bar's height below the plate with nothing in between but for the moments of a cast.)
 local Frame, Style, Sealed = ns.Frame, ns.Style, ns.Sealed
 
 local Points = { name = "Points" }
@@ -62,4 +66,5 @@ function Points.Update(frame)
 	Sealed.ComboPointsToBars(frame.points.bars)
 end
 
-Frame.Register(Points)
+-- Ahead of the cast bar, whose file loads first: see the top of this file.
+Frame.Register(Points, "CastBar")

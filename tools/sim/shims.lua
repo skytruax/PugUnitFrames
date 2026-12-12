@@ -53,12 +53,15 @@ Shim(C_UnitAuras, "GetAuraDuration", function(unit, auraInstanceID)
 	return duration
 end)
 
+-- A span of time for a slot with a totem in it. For an empty slot the game hands back nothing
+-- at all (a shaman's report from the game; its documentation promises a span for every slot).
 Shim(_G, "GetTotemDuration", function(slot)
-	local _, _, start, length = GetTotemInfo(slot)
-	local duration = C_DurationUtil.CreateDuration()
-	if start and length and length > 0 then
-		duration:SetTimeFromStart(start, length)
+	local standing, _, start, length = GetTotemInfo(slot)
+	if not standing or not start or not length or length <= 0 then
+		return nil
 	end
+	local duration = C_DurationUtil.CreateDuration()
+	duration:SetTimeFromStart(start, length)
 	return duration
 end)
 

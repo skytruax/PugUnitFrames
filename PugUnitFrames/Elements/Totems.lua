@@ -10,6 +10,7 @@ local ADDON, ns = ...
 -- away, and in a fight addon code may change nothing about one. Keeping the two apart also
 -- keeps the sweep off the secure button, where the game refuses to have it set during a fight.
 local Frame, Style, Sealed = ns.Frame, ns.Style, ns.Sealed
+local L = ns.L
 
 local Totems = { name = "Totems" }
 
@@ -141,6 +142,29 @@ function Totems.Update(frame, _, event)
 			Mouse(totems.clicks[slot], standing)
 		end
 	end
+end
+
+-- For /pug status, on a shaman: what the game says of each slot right now, and the slots it
+-- hands back a span of time for (what the sweep is drawn from in a fight, and all there is to
+-- tell a standing totem from an empty slot by then). Nil for every other class: no line.
+function Totems.Status()
+	if Sealed.PlayerClassFile() ~= "SHAMAN" then
+		return nil
+	end
+	local cfg = ns.db.units.player
+	if not (cfg.enabled and cfg.totems) then
+		return L["switched off"]
+	end
+	local words = { nothing = L["no answer"], sealed = L["sealed"], empty = L["empty"], standing = L["standing"] }
+	local said, timed = {}, {}
+	for slot = 1, SLOTS do
+		local state, seconds, span = Sealed.TotemSlotAnswers(slot)
+		said[slot] = ("%d %s%s"):format(slot, words[state], seconds and (" %.0fs"):format(seconds) or "")
+		if span then
+			timed[#timed + 1] = slot
+		end
+	end
+	return ("%s (GetTotemDuration: %s)"):format(table.concat(said, ", "), #timed > 0 and table.concat(timed, " ") or "-")
 end
 
 Frame.Register(Totems)

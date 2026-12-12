@@ -1290,11 +1290,41 @@ Test("a class without combo points has no pips", function()
 	Login("PALADIN")
 	Target(HOGGER)
 	Equal(nil, PugUnitFrames_target.points)
+	Equal(-3, PugUnitFrames_target.cast.anchors[1][5], "and its target's cast bar is right under the plate")
 	Equal(nil, PugUnitFrames_player.totems, "and a class without totems has none")
 end)
 
+Test("the combo points lie against the plate, and the cast bar under them", function()
+	-- A player's report from the game (0.3.10): the pips hung a cast bar's height below the
+	-- target's plate, with nothing in between but for the moments of a cast, unless the cast bar
+	-- was switched off. The row is always there; the cast bar comes and goes.
+	local ns = Login("DRUID")
+	Target(HOGGER)
+	local frame, cfg = PugUnitFrames_target, ns.db.units.target
+	local pips, cast = frame.points.holder, frame.cast
+	Equal(frame.body, pips.anchors[1][2])
+	Equal("BOTTOMLEFT", pips.anchors[1][3])
+	Equal(-3, pips.anchors[1][5], "the row is right under the plate")
+	Equal(frame.body, cast.anchors[1][2])
+	Equal(-(3 + 5 + 3), cast.anchors[1][5], "and the cast bar under the row")
+
+	cfg.castbar = false
+	ns.Refresh()
+	Equal(-3, pips.anchors[1][5], "where the row stays with the cast bar switched off")
+	cfg.castbar, cfg.points = true, false
+	ns.Refresh()
+	False(pips:IsShown())
+	Equal(-3, cast.anchors[1][5], "without the row the cast bar is at the plate")
+
+	-- Icons under the plate start past both.
+	cfg.points, cfg.debuffSide = true, "below"
+	ns.Refresh()
+	Equal(-(3 + 5 + 3 + cfg.castHeight + 3), frame.auras.sides.below.container.anchors[1][5])
+	Equal(0, #ns.GetProblems())
+end)
+
 Test("a shaman's totems show while they stand, also when the game seals them", function()
-	Login("SHAMAN")
+	local ns = Login("SHAMAN")
 	local buttons = PugUnitFrames_player.totems.buttons
 	Equal(4, #buttons)
 	Equal(0, Value(buttons[2].alpha), "nothing standing")
@@ -1302,8 +1332,17 @@ Test("a shaman's totems show while they stand, also when the game seals them", f
 	M.Fire("PLAYER_TOTEM_UPDATE", 2)
 	Equal(1, buttons[2].alpha, "slot 2")
 	Equal(310, buttons[2].icon.texture)
-	Equal(120, M.SpanOf(buttons[2].cooldown.duration).length)
+	-- Out of a fight the game says everything in the open, and the sweep is drawn as the game's
+	-- own totem frame draws it: from when the totem was set down, for as long as it lasts.
+	Equal(M.now, buttons[2].cooldown.start, "the sweep, from the game's own numbers")
+	Equal(120, buttons[2].cooldown.length)
 	Equal(0, buttons[1].alpha, "slot 1 is still empty")
+	-- A totem with no time on it is not shown: the game's own totem frame shows none either.
+	M.totems[4] = { icon = 312, start = M.now, length = 0 }
+	M.Fire("PLAYER_TOTEM_UPDATE", 4)
+	Equal(0, buttons[4].alpha, "no time, no icon")
+	Equal(nil, buttons[4].cooldown.start)
+	M.totems[4] = nil
 
 	M.SetCombat(true)
 	M.totems[3] = { icon = 311, start = M.now, length = 60 }
@@ -1311,12 +1350,101 @@ Test("a shaman's totems show while they stand, also when the game seals them", f
 	Sealed(buttons[3].alpha, "in combat even whether one stands is sealed")
 	Equal(1, Value(buttons[3].alpha))
 	Equal(311, Value(buttons[3].icon.texture))
+	Equal(60, M.SpanOf(buttons[3].cooldown.duration).length, "and the sweep is the span of time the game hands over")
+	Equal(1, Value(buttons[2].alpha), "the one from before the fight stands on")
+	Equal(120, M.SpanOf(buttons[2].cooldown.duration).length)
+	Equal(0, Value(buttons[1].alpha), "the empty ones stay unseen")
+	Equal(0, Value(buttons[4].alpha))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a shaman with empty totem slots logs in and reloads without an error: the game has no span of time for an empty slot", function()
+	-- A player's report from the game (0.3.9): "Sealed.lua:482: bad argument #2 to '?' (Usage:
+	-- self:SetCooldownFromDurationObject(duration [, clearIfZero]))" at every reload. For an empty
+	-- slot the game says "no totem" and hands back no span of time at all, whatever its
+	-- documentation promises; the addon gave that nothing to the sweep.
+	local ns = Login("SHAMAN")
+	local totems = PugUnitFrames_player.totems
+	M.Fire("PLAYER_ENTERING_WORLD")
+	M.Fire("PLAYER_TOTEM_UPDATE", 1)
+	for slot, button in ipairs(totems.buttons) do
+		Equal(0, button.alpha, "slot " .. slot .. " is empty")
+		Equal(nil, button.cooldown.duration, "and nothing was handed to its sweep")
+		Equal(nil, button.cooldown.start)
+		False(totems.clicks[slot].mouse, "nor is it in the mouse's way")
+	end
+	-- A game that says "no" for an empty slot and nothing after it.
+	M.emptySlotsSayOnlyNo = true
+	M.Fire("PLAYER_ENTERING_WORLD")
+	Equal(0, totems.buttons[1].alpha)
+	-- And one that says nothing at all about a slot.
+	M.totemSlotsUnanswered = true
+	M.Fire("PLAYER_ENTERING_WORLD")
+	Equal(0, totems.buttons[1].alpha)
+	Equal(0, #ns.GetProblems(), "no error, at login or at a reload")
+	Equal(0, #M.luaErrors)
+end)
+
+Test("a totem shows whichever slots before it are empty, in a fight and out of it", function()
+	-- The error above ended the look at the slots where it happened: a totem behind an empty
+	-- slot was never drawn.
+	local ns = Login("SHAMAN")
+	local totems = PugUnitFrames_player.totems
+	local buttons = totems.buttons
+	M.totems[3] = { icon = 311, start = M.now, length = 60 }
+	M.Fire("PLAYER_TOTEM_UPDATE", 3)
+	Equal(1, buttons[3].alpha, "the third slot, with the first two empty")
+	Equal(311, buttons[3].icon.texture)
+	True(totems.clicks[3].mouse, "and it can be sent away")
+	False(totems.clicks[1].mouse)
+	Equal(0, buttons[1].alpha)
+	Equal(0, buttons[4].alpha)
+
+	M.SetCombat(true)
+	Equal(1, Value(buttons[3].alpha), "still there as the fight starts")
+	Equal(0, Value(buttons[1].alpha))
+	M.totems[4] = { icon = 312, start = M.now, length = 30 }
+	M.Fire("PLAYER_TOTEM_UPDATE", 4)
+	Equal(1, Value(buttons[4].alpha), "one set down in the fight, after three slots the game has no span for")
+	Equal(312, Value(buttons[4].icon.texture))
+	-- Sent away in the fight: the game has no span of time for its slot any more.
+	M.totems[3] = nil
+	M.Fire("PLAYER_TOTEM_UPDATE", 3)
+	Equal(0, Value(buttons[3].alpha), "gone with its span")
+	Equal(1, Value(buttons[4].alpha))
+	M.SetCombat(false)
+	Equal(1, buttons[4].alpha, "after the fight it is drawn from the open numbers again")
+	Equal(30, buttons[4].cooldown.length)
+	False(totems.clicks[3].mouse, "and the empty slots step back")
+	True(totems.clicks[4].mouse)
+	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
 end)
 
 Test("in a fight an empty totem slot stays unseen although the game calls it taken, and a totem is gone when its time is up", function()
-	Login("SHAMAN")
+	local ns = Login("SHAMAN")
 	local buttons = PugUnitFrames_player.totems.buttons
 	M.emptySlotsSayYes = true
+	M.totems[2] = { icon = 310, start = M.now, length = 120 }
+	M.SetCombat(true)
+	M.Fire("PLAYER_TOTEM_UPDATE", 2)
+	Equal(0, Value(buttons[1].alpha), "an empty slot: the game says yes, and has no span of time for it")
+	Equal(0, Value(buttons[4].alpha))
+	Sealed(buttons[2].alpha)
+	Equal(1, Value(buttons[2].alpha), "the one that stands")
+	-- Its time runs out and the game sends no word of it.
+	M.Advance(121)
+	Equal(0, Value(buttons[2].alpha), "gone with its time")
+	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a game that has an empty span of time for an empty totem slot, as its documentation says, shows nothing there either", function()
+	-- Nobody has seen what the game hands back for an empty slot in a fight. If it is a span
+	-- with no time on it, the time left decides, through a curve.
+	local ns = Login("SHAMAN")
+	local buttons = PugUnitFrames_player.totems.buttons
+	M.emptySlotsHaveSpans, M.emptySlotsSayYes = true, true
 	M.totems[2] = { icon = 310, start = M.now, length = 120 }
 	M.SetCombat(true)
 	M.Fire("PLAYER_TOTEM_UPDATE", 2)
@@ -1324,10 +1452,50 @@ Test("in a fight an empty totem slot stays unseen although the game calls it tak
 	Equal(0, Value(buttons[1].alpha), "an empty slot: the game says yes, its time says no")
 	Equal(0, Value(buttons[4].alpha))
 	Equal(1, Value(buttons[2].alpha), "the one that stands")
-	-- Its time runs out and the game sends no word of it.
 	M.Advance(121)
 	Equal(0, Value(buttons[2].alpha), "gone with its time")
+	M.totems[2] = nil
+	M.SetCombat(false)
+	Equal(0, buttons[1].alpha, "and out of the fight an empty slot is plainly empty")
+	Equal(0, buttons[2].alpha)
 	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status tells a shaman what the game says of each totem slot", function()
+	local ns = Login("SHAMAN")
+	M.totems[2] = { icon = 310, start = M.now, length = 120 }
+	M.Fire("PLAYER_TOTEM_UPDATE", 2)
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Totems: 1 empty, 2 standing 120s, 3 empty, 4 empty (GetTotemDuration: 2)."))
+
+	M.SetCombat(true)
+	M.totems[4] = { icon = 312, start = M.now, length = 30 }
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Totems: 1 sealed, 2 sealed, 3 sealed, 4 sealed (GetTotemDuration: 2 4)."), "in a fight: what is sealed is said to be, and is not looked at")
+	M.SetCombat(false)
+
+	M.totems = {}
+	M.totemSlotsUnanswered = true
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Totems: 1 no answer, 2 no answer, 3 no answer, 4 no answer (GetTotemDuration: -)."))
+
+	ns.db.units.player.totems = false
+	ns.Refresh()
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Totems: switched off."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status has no line about totems for a class without them", function()
+	local ns = Login("PALADIN")
+	SlashCmdList.PUGUNITFRAMES("status")
+	False(Printed("Totems"))
+	True(Printed("No errors recorded."))
+	Equal(0, #ns.GetProblems())
 end)
 
 Test("a right click sends a totem away, whichever half of a click the game acts on, and an empty slot is not in the mouse's way", function()
@@ -2076,7 +2244,7 @@ Test("the frames page shows each kind of frame the controls it has, and they wor
 	page.controls.elite:SetChecked(false)
 	page.controls.elite:Click()
 	Equal(false, ns.db.units.target.elite)
-	-- Grey orange for a cast that cannot be interrupted: a switch on the bars of a frame that has a cast bar.
+	-- Green or red by whether a cast can be interrupted: a switch on the bars of a frame that has a cast bar.
 	page.sections.bars:Click()
 	True(page.controls.castLocked:IsShown(), "on the target")
 	True(ns.db.units.target.castLocked)
@@ -4659,6 +4827,114 @@ Test("icons that stand on the same side start after the reminders", function()
 	Equal(0, #ns.GetProblems())
 end)
 
+Test("the reminders stand at the plate's right end or at its left, as the player chooses, nearest the plate either way", function()
+	-- A player's request: "the option to choose whether to display (Remind me of missing class
+	-- buffs) on the left or on the right".
+	Caster("PRIEST", { FORTITUDE, INNER_FIRE, DIVINE_SPIRIT })
+	PugUnitFramesDB = { schema = 3, profiles = { Default = CopyTable(BENCH) } }
+	local player = PugUnitFramesDB.profiles.Default.units.player
+	player.debuffs, player.debuffSide, player.buffs, player.buffSide = 4, "left", 4, "right"
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_player, ns.db.units.player
+	local holder = frame.reminders.holder
+	local left, right = frame.auras.sides.left.container, frame.auras.sides.right.container
+	local step = cfg.auraSize + 2
+	local columns = 2 * step - 2 -- three buffs beside a plate two icons high: two columns
+
+	Equal("right", cfg.reminderSide, "settings from before there was a choice keep them where they were")
+	Equal(1, #holder.anchors)
+	Equal("TOPLEFT", holder.anchors[1][1])
+	Equal("TOPRIGHT", holder.anchors[1][3])
+	Equal(4, holder.anchors[1][4])
+	local spots = Reminders(frame)
+	Equal(3, #spots)
+	Equal("TOPLEFT", spots[1].anchors[1][1])
+	Equal(0, spots[1].anchors[1][4])
+	Equal(step, spots[3].anchors[1][4], "the second column further out, to the right")
+	Equal(4 + columns + 4, right.anchors[1][4], "icons on the right start past them")
+	Equal(-4, left.anchors[1][4], "icons on the left at the plate's end")
+
+	cfg.reminderSide = "left"
+	ns.Refresh()
+	Equal(1, #holder.anchors)
+	Equal("TOPRIGHT", holder.anchors[1][1], "the holder's right corner")
+	Equal(frame.body, holder.anchors[1][2])
+	Equal("TOPLEFT", holder.anchors[1][3], "at the plate's left end")
+	Equal(-4, holder.anchors[1][4])
+	Equal(0, holder.anchors[1][5])
+	Equal(columns, holder:GetWidth())
+	spots = Reminders(frame)
+	Equal(3, #spots)
+	Equal(1, #spots[1].anchors)
+	Equal("TOPRIGHT", spots[1].anchors[1][1], "the first place is the one at the plate")
+	Equal(0, spots[1].anchors[1][4])
+	Equal(0, spots[2].anchors[1][4])
+	Equal(-step, spots[2].anchors[1][5], "the second under it")
+	Equal(-step, spots[3].anchors[1][4], "and the second column further out, to the left")
+	Equal(0, spots[3].anchors[1][5])
+	Equal(-(4 + columns + 4), left.anchors[1][4], "now the icons on the left start past them")
+	Equal(4, right.anchors[1][4], "and the ones on the right are back at the plate's end")
+	for index, spot in ipairs(spots) do
+		Equal(spot, (Cover(frame, spot)).anchors[1][2], "cover " .. index .. " still lies over its reminder")
+	end
+	Buffed(FORTITUDE)
+	True((Cover(frame, spots[1])):IsVisible(), "and the game still covers a buff that is on")
+
+	-- A buff unlearned while they stand on the left: the icons there move in.
+	M.knownSpells[DIVINE_SPIRIT] = nil
+	M.Fire("SPELLS_CHANGED")
+	Equal(2, #Reminders(frame))
+	Equal(-(4 + step - 2 + 4), left.anchors[1][4], "one column now")
+	Equal(4, right.anchors[1][4])
+
+	cfg.reminders = false
+	ns.Refresh()
+	Equal(-4, left.anchors[1][4], "without reminders the icons on the left are at the plate's end")
+
+	cfg.reminders, cfg.reminderSide = true, "right"
+	ns.Refresh()
+	Equal("TOPLEFT", holder.anchors[1][1], "and back at the right end")
+	Equal(4 + step - 2 + 4, right.anchors[1][4])
+	Equal(-4, left.anchors[1][4])
+	for _, kind in ipairs({ "target", "targettarget", "focus", "pet", "party", "raid" }) do
+		Equal(nil, ns.db.units[kind].reminderSide, kind .. " has no such setting")
+	end
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.blocked)
+end)
+
+Test("a side for the reminders that is no side at all is put right when the settings are read", function()
+	Mage()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { player = { reminderSide = "above" } } } } }
+	local ns = Login()
+	Equal("right", ns.db.units.player.reminderSide)
+	Equal("TOPLEFT", PugUnitFrames_player.reminders.holder.anchors[1][1])
+	Equal(2, #Reminders(PugUnitFrames_player))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the options offer the reminders' side on the player's frame only, and it moves them at once", function()
+	Mage()
+	local ns = Login()
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	page.sections.icons:Click()
+	True(page.controls.reminders:IsShown())
+	local choice = page.controls.reminderSide
+	True(choice:IsShown(), "on the player's frame")
+	Equal("Right", choice.children[1]:GetText())
+	choice.children[1]:Click("LeftButton")
+	Equal("left", ns.db.units.player.reminderSide)
+	Equal("Left", choice.children[1]:GetText())
+	Equal("TOPRIGHT", PugUnitFrames_player.reminders.holder.anchors[1][1], "the reminders are at the left end")
+	Equal(2, #Reminders(PugUnitFrames_player))
+	choice.children[1]:Click("LeftButton")
+	Equal("right", ns.db.units.player.reminderSide, "round the end")
+	page.tabs.target:Click()
+	False(choice:IsShown(), "no other frame has reminders")
+	Equal(0, #ns.GetProblems())
+end)
+
 Test("a druid is reminded of Thorns as well as Mark of the Wild", function()
 	local MARK, THORNS = 1126, 467
 	SPELLS[MARK] = { name = "Mark of the Wild", icon = 136078 }
@@ -4815,6 +5091,7 @@ Test("any mix of the settings around them lays the reminders out without an erro
 		cfg.buffs, cfg.debuffs = Pick(6) - 1, Pick(6) - 1
 		cfg.buffSide, cfg.debuffSide = sides[Pick(#sides)], sides[Pick(#sides)]
 		cfg.reminders = Pick(4) > 1
+		cfg.reminderSide = Pick(2) == 1 and "right" or "left"
 		ns.db.alpha = Pick(2) == 1 and 1 or 0.6
 		ns.Refresh()
 		if round % 3 == 0 then
@@ -4828,6 +5105,7 @@ Test("any mix of the settings around them lays the reminders out without an erro
 		local spots = Reminders(frame)
 		if cfg.reminders then
 			Equal(M.knownSpells[DIVINE_SPIRIT] and 3 or 2, #spots, "round " .. round)
+			Equal(cfg.reminderSide == "left" and "TOPRIGHT" or "TOPLEFT", frame.reminders.holder.anchors[1][1], "round " .. round .. ": at the end asked for")
 			for _, spot in ipairs(spots) do
 				local cover = Cover(frame, spot)
 				Equal(spot, cover.anchors[1][2], "round " .. round .. ": every reminder has its cover over it")

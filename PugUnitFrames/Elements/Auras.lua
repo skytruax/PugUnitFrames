@@ -17,8 +17,9 @@ local ADDON, ns = ...
 -- nearest the plate, and the buffs start on a fresh row after them.
 --
 -- The second half of the file is the reminders: the buffs the player's own class keeps up, each
--- with a fixed place beside the player's plate, lit while it is on and gray and blinking while
--- it is not. They are built from the same parts, so they live here.
+-- with a fixed place beside the player's plate (at its right end or its left, as the player
+-- likes), lit while it is on and gray and blinking while it is not. They are built from the same
+-- parts, so they live here.
 local Frame, Style, Sealed = ns.Frame, ns.Style, ns.Sealed
 local L = ns.L
 
@@ -257,6 +258,12 @@ end
 ---------------------------------------------------------------------------
 -- A side's container
 ---------------------------------------------------------------------------
+-- How far the reminders of the player's own buffs reach past the plate at this end of it. They
+-- stand nearest the plate there, and the icons of that side start after them.
+local function PastReminders(frame, side)
+	return frame.reminderSide == side and frame.reminderRoom or 0
+end
+
 -- Where each side's container hangs on the plate, and which way its rows run from there: the
 -- corner the rows start from, then right or left, then down or up. Returns the gap between icons.
 local function Hang(frame, there, cfg)
@@ -270,11 +277,10 @@ local function Hang(frame, there, cfg)
 	elseif there.side == "below" then
 		container:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -frame.auraBelow)
 	elseif there.side == "right" then
-		-- Past the reminders of the player's own buffs, which stand nearest the plate there.
-		container:SetPoint("TOPLEFT", body, "TOPRIGHT", SIDE_GAP + (frame.reminderRoom or 0), 0)
+		container:SetPoint("TOPLEFT", body, "TOPRIGHT", SIDE_GAP + PastReminders(frame, "right"), 0)
 	elseif there.side == "left" then
 		corner, across = "TOPRIGHT", flow.Left
-		container:SetPoint("TOPRIGHT", body, "TOPLEFT", -SIDE_GAP, 0)
+		container:SetPoint("TOPRIGHT", body, "TOPLEFT", -SIDE_GAP - PastReminders(frame, "left"), 0)
 	else -- inside: from the bottom right corner of the health bar, towards the left
 		corner, across, along = "BOTTOMRIGHT", flow.Left, flow.Up
 		container:SetPoint("BOTTOMRIGHT", frame.health, "BOTTOMRIGHT", -pixel, pixel)
@@ -604,13 +610,18 @@ local function SetSpot(frame, spot, on)
 	end
 end
 
--- Which of the class's buffs the player knows, and where each one's place is: beside the right
--- end of the plate, in a column as high as the plate, then the next column.
+-- Which of the class's buffs the player knows, and where each one's place is: beside the end
+-- of the plate, in a column as high as the plate, then the next column further out.
 local function Arrange(frame)
 	local reminders, cfg, pixel, theme = frame.reminders, frame.cfg, frame.pixel, Style.theme
 	local size = cfg.auraSize
 	local step = size + GAP
 	local rows = math.max(1, math.floor((cfg.height + GAP) / step))
+	-- The holder's corner at the plate, and which way the columns go from it.
+	local corner, outward = "TOPLEFT", 1
+	if frame.reminderSide == "left" then
+		corner, outward = "TOPRIGHT", -1
+	end
 	local class = Sealed.PlayerClassFile() or ""
 	local placed = {}
 	for index, spells in ipairs(CLASS_BUFFS[class] or {}) do
@@ -625,7 +636,7 @@ local function Arrange(frame)
 			placed[before + 1] = spot
 			SetSpot(frame, spot, true)
 			spot:ClearAllPoints()
-			spot:SetPoint("TOPLEFT", reminders.holder, "TOPLEFT", math.floor(before / rows) * step, -(before % rows) * step)
+			spot:SetPoint(corner, reminders.holder, corner, outward * math.floor(before / rows) * step, -(before % rows) * step)
 			spot:SetSize(size, size)
 			spot.edge:SetVertexColor(theme.edge[1], theme.edge[2], theme.edge[3])
 			spot.icon:ClearAllPoints()
@@ -691,8 +702,14 @@ function Reminders.Layout(frame, cfg, on)
 		frame.reminderRoom = 0
 		return
 	end
+	-- At the plate's right end unless its left is asked for.
+	frame.reminderSide = cfg.reminderSide == "left" and "left" or "right"
 	reminders.holder:ClearAllPoints()
-	reminders.holder:SetPoint("TOPLEFT", frame.body, "TOPRIGHT", SIDE_GAP, 0)
+	if frame.reminderSide == "left" then
+		reminders.holder:SetPoint("TOPRIGHT", frame.body, "TOPLEFT", -SIDE_GAP, 0)
+	else
+		reminders.holder:SetPoint("TOPLEFT", frame.body, "TOPRIGHT", SIDE_GAP, 0)
+	end
 	Arrange(frame)
 	DressCovers(frame)
 end
@@ -703,7 +720,7 @@ function Reminders.Update(frame, _, event)
 		local room = frame.reminderRoom
 		Arrange(frame)
 		-- Icons that stand on the same side start after the reminders, however many there are now.
-		local beside = frame.active.Auras and frame.auras.sides.right
+		local beside = frame.active.Auras and frame.auras.sides[frame.reminderSide]
 		if beside and frame.reminderRoom ~= room then
 			Hang(frame, beside, frame.cfg)
 		end
@@ -742,6 +759,6 @@ function Reminders.Status()
 	return table.concat(names, ", ")
 end
 
--- Before the icons: where those start on the right depends on how far the reminders reach.
+-- Before the icons: where those start beside the plate depends on how far the reminders reach.
 Frame.Register(Reminders)
 Frame.Register(Auras)

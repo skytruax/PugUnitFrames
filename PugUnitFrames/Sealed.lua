@@ -466,28 +466,60 @@ end
 -- totem stands there with time left on it. Returns whether one does, or nil when the game will
 -- not say (in a fight everything about a totem is sealed).
 --
--- "Is there a totem" alone is not enough. In a fight the game answers yes for the slot of every
--- element the shaman has learnt, standing or not, and an empty one differs only in having no
--- time on it: the game's own totem frame shows a slot only when its time is above nought, and
--- players of another addon met black squares that stayed until the fight ended. So the time
--- left decides as well, through a curve when it may not be looked at.
+-- Out of a fight the game says it all in the open, and the slot is drawn by the rule and the
+-- numbers of the game's own totem frame: a totem, with time on it, from when it was set down.
+--
+-- In a fight none of that may be looked at, and what there is instead is the totem's span of
+-- time as an object the sweep can take. The game hands one back only where there is a span:
+-- for an empty slot it hands back nothing at all, whatever its documentation says (seen in the
+-- game in 0.3.9, which gave that nothing to the sweep and was refused with an error at every
+-- reload). So a slot without one is drawn as empty.
+--
+-- "Is there a totem" alone is not enough either. In a fight the game is said to answer yes for
+-- the slot of every element the shaman has learnt, standing or not: players of another addon
+-- met black squares that stayed until the fight ended. So the time left decides as well,
+-- through a curve, since it may not be looked at.
 function Sealed.TotemToButton(button, slot)
-	local standing, _, _, length, icon = GetTotemInfo(slot)
-	if IsPlainNil(standing) then
-		button:SetAlpha(0)
-		return false
-	end
-	local duration = GetTotemDuration(slot)
-	button.icon:SetTexture(icon)
-	button.cooldown:SetCooldownFromDurationObject(duration, true)
-	if not issecretvalue(standing) and not issecretvalue(length) then
-		local up = standing and length > 0
+	local standing, _, start, length, icon = GetTotemInfo(slot)
+	if not issecretvalue(standing) and not issecretvalue(start) and not issecretvalue(length) then
+		-- (No answer at all about the slot counts as no totem.)
+		local up = standing and type(start) == "number" and type(length) == "number" and length > 0 or false
+		if up then
+			button.icon:SetTexture(icon)
+			button.cooldown:SetCooldown(start, length)
+		end
 		button:SetAlpha(up and 1 or 0)
 		return up
 	end
+	local duration = GetTotemDuration(slot)
+	if IsPlainNil(duration) then
+		button:SetAlpha(0)
+		return nil
+	end
+	button.icon:SetTexture(icon)
+	button.cooldown:SetCooldownFromDurationObject(duration, true)
 	local left = duration:EvaluateRemainingDuration(TIME_LEFT)
 	button:SetAlpha(C_CurveUtil.EvaluateColorValueFromBoolean(standing, left, 0))
 	return nil
+end
+
+-- For /pug status: what the game answers about a totem slot right now, with nothing sealed
+-- looked at. Returns "nothing" (no answer at all), "sealed", "empty" or "standing"; for a
+-- standing totem how long it lasts in seconds, where that is a number in the open; and whether
+-- the game hands back a span of time for the slot. What is written above about the game and
+-- its totems comes from players' reports: with these in the next one, it says what the game does.
+function Sealed.TotemSlotAnswers(slot)
+	local standing, _, _, length = GetTotemInfo(slot)
+	local timed = not IsPlainNil(GetTotemDuration(slot))
+	if issecretvalue(standing) then
+		return "sealed", nil, timed
+	elseif standing == nil then
+		return "nothing", nil, timed
+	elseif not standing then
+		return "empty", nil, timed
+	end
+	local seconds = not issecretvalue(length) and type(length) == "number" and length or nil
+	return "standing", seconds, timed
 end
 
 ---------------------------------------------------------------------------

@@ -297,6 +297,11 @@ local function Status()
 	ns.Print(L["Font"] .. ": " .. ns.Style.FontStatus() .. ".")
 	ns.Print(L["Buff reminders"] .. ": " .. ns.Elements.Reminders.Status() .. ".")
 	ns.Print(L["Time on the cast bar"] .. ": " .. ns.Elements.CastBar.Status() .. ".")
+	-- A shaman's totems, said apart: a failure in the asking is reported and the rest still printed.
+	local asked, totems = ns.Try(ns.Elements.Totems.Status)
+	if asked and totems then
+		ns.Print(L["Totems"] .. ": " .. totems .. ".")
+	end
 	if #problems == 0 then
 		ns.Print(L["No errors recorded."])
 		return

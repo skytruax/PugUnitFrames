@@ -57,11 +57,21 @@ Frame.CLICKS = {
 	["ping-receiver"] = true,
 }
 
-local elements = {} -- in the order their files load, which is the order they are laid out in
+local elements = {} -- in the order they are laid out in
 local frames = {}   -- every unit frame built so far
 
-function Frame.Register(element)
-	elements[#elements + 1] = element
+-- Elements are laid out in the order their files load, and what stands under or over the plate
+-- is stacked in that order, nearest the plate first. One that belongs nearer the plate than an
+-- element loaded before it names that element as `before`, and takes its turn just ahead of it.
+function Frame.Register(element, before)
+	local at = #elements + 1
+	for index, other in ipairs(elements) do
+		if other.name == before then
+			at = index
+			break
+		end
+	end
+	table.insert(elements, at, element)
 	ns.Elements[element.name] = element
 end
 

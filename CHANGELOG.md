@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.11
+
+Fixed, both reported by players:
+
+- **Shamans: no more error at every reload, and totems show again.** With a totem slot empty, the addon raised an error at every login and reload ("Sealed.lua:482: bad argument #2 ... SetCooldownFromDurationObject") and stopped looking at the slots after the empty one. So a totem behind an empty slot was not drawn, and one that had gone could leave an empty square on the frame. An empty slot is now drawn as empty, and every other slot is drawn whatever stands beside it. If you switched "Totems" off to be rid of the error, you can switch it on again (Options > Frames > Player > Bars). Thanks to the shaman who sent the error with its line and its cause.
+- **Combo points lie against the target frame.** The row of pips hung a cast bar's height below your target's frame, with nothing between the two except during a cast. The pips are now right under the frame, and the target's cast bar is under the pips.
+
+New, asked for by a player:
+
+- **The buff reminders at the left end or the right.** "Reminders go" (Options > Frames > Player > Icons) puts the reminders of your class's buffs at the left end of your player frame, or at the right as before. Buff or debuff icons you have on the same side start after them.
+
+Good to know:
+
+- `/pug status` has a new line for shamans, "Totems", that says what the game answers about each totem slot. If a totem of yours does not show, send that line, once with the totem standing out of a fight and once in a fight, and the errors under it.
+- On a screen where the frames start close together, the pet frame stands just left of the player frame. If you have a pet and put the reminders at the left end, move one of the two (`/pug unlock`).
+- The target's cast bar sits a few pixels lower than before for rogues and druids, under the pips. Nothing moves for any other class.
+
 ## v0.3.10
 
 Changed:

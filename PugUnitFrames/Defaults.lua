@@ -106,6 +106,7 @@ Defaults.UNIT_SPEC = {
 	myBuffs = Bool(),                 -- of the buffs, only the ones the player cast
 	myDebuffs = Bool(),               -- of the debuffs, only the ones the player put there
 	reminders = Bool(),               -- the player's frame: the class's own buffs beside it, gray and blinking while one is missing
+	reminderSide = Choice("right", "left"), -- and the end of the plate they stand at
 	castbar = Bool(),
 	castHeight = Number(6, 30, 1),
 	castLocked = Bool(),              -- the cast bar green for a cast that can be interrupted and red for one that cannot, not the cast's gold for both
@@ -161,7 +162,7 @@ Defaults.UNIT_SECTIONS = {
 		"marks", "combat", "leader", "role", "pvp", "elite", "quest", "happiness", "threat", "range", "highlight", "dispel",
 	} },
 	{ key = "icons", keys = {
-		"buffs", "buffSide", "myBuffs", "debuffs", "debuffSide", "myDebuffs", "auraSize", "auraPerRow", "reminders",
+		"buffs", "buffSide", "myBuffs", "debuffs", "debuffSide", "myDebuffs", "auraSize", "auraPerRow", "reminders", "reminderSide",
 	} },
 }
 
@@ -187,7 +188,7 @@ Defaults.UNITS = {
 	player = {
 		enabled = true, x = -290, y = -210, width = 232, height = 46, scale = 1.15, powerHeight = 12,
 		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "left",
-		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above", reminders = true,
+		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above", reminders = true, reminderSide = "right",
 		castbar = true, castHeight = 20, castLocked = false, castTime = "both", threat = true, heals = true, marks = true, combat = true, totems = true,
 		leader = false, role = false, pvp = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, calm = 1, hideInGroup = false,

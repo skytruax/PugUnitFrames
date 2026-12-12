@@ -72,6 +72,9 @@ local M = {
 	petHappiness = nil,    -- 1 unhappy, 2 content, 3 happy; nil: no pet that has a mood
 	sealComparisons = false, -- whether two unit names being the same creature comes back sealed
 	emptySlotsSayYes = false, -- in a fight, an empty totem slot answers "there is a totem"
+	emptySlotsHaveSpans = false, -- an empty totem slot has a span of time all the same (the documentation's word, not the game's)
+	emptySlotsSayOnlyNo = false, -- out of a fight an empty totem slot answers "no" and nothing after it
+	totemSlotsUnanswered = false, -- the game answers nothing at all about a totem slot (MayReturnNothing)
 }
 Mock = M
 
@@ -1173,18 +1176,36 @@ function Cooldown:SetCountdownFont(name)
 	assert(GAME_FONTS[name], "this model has no font object '" .. tostring(name) .. "'")
 	self.countdownFont = name
 end
-function Cooldown:SetCooldownFromDurationObject(duration, clearIfZero)
-	Guard(self, "SetCooldownFromDurationObject")
-	-- The sweep of a secure button is the button's business: set on a cooldown that sits
-	-- directly on a protected frame, this is refused in a fight (the simulator, which runs the
-	-- game's own widget rules, refused exactly that and nothing one step further away).
+-- The sweep of a secure button is the button's business: set on a cooldown that sits directly
+-- on a protected frame, it is refused in a fight (the simulator, which runs the game's own
+-- widget rules, refused exactly that and nothing one step further away).
+local function GuardSweep(self, what)
+	Guard(self, what)
 	if self.parent and self.parent.protected and M.combat and insecure() then
-		M.blocked[#M.blocked + 1] = "SetCooldownFromDurationObject"
-		error("a cooldown on a protected frame cannot be set by addon code in combat", 2)
+		M.blocked[#M.blocked + 1] = what
+		error("a cooldown on a protected frame cannot be set by addon code in combat", 3)
 	end
+end
+-- The duration is not nilable (FrameAPICooldownDocumentation.lua), and the game says so: handed
+-- nothing, it raised "bad argument #2 to '?' (Usage: self:SetCooldownFromDurationObject(duration
+-- [, clearIfZero]))" in a player's report.
+function Cooldown:SetCooldownFromDurationObject(duration, clearIfZero)
+	GuardSweep(self, "SetCooldownFromDurationObject")
 	Plain("SetCooldownFromDurationObject's clearIfZero", clearIfZero)
-	assert(IsDuration(duration), "SetCooldownFromDurationObject needs a duration object")
-	self.duration = duration
+	if not IsDuration(duration) then
+		error("bad argument #2 to '?' (Usage: self:SetCooldownFromDurationObject(duration [, clearIfZero]))", 2)
+	end
+	self.duration, self.start, self.length = duration, nil, nil
+end
+-- The old way, with a start and a length in plain numbers: SecretArguments = "AllowedWhenUntainted",
+-- so nothing sealed from addon code. The game's own totem frame draws its sweeps with this.
+function Cooldown:SetCooldown(start, length, modRate)
+	GuardSweep(self, "SetCooldown")
+	Plain("SetCooldown", start, length, modRate)
+	if type(start) ~= "number" or type(length) ~= "number" or (modRate ~= nil and type(modRate) ~= "number") then
+		error("bad argument to '?' (Usage: self:SetCooldown(start, duration [, modRate]))", 2)
+	end
+	self.duration, self.start, self.length = nil, start, length
 end
 
 -- Button, CheckButton, EditBox ---------------------------------------------
@@ -1984,19 +2005,35 @@ end
 -- Totems: sealed while combat restrictions are in force.
 function GetTotemInfo(slot)
 	Plain("GetTotemInfo", slot)
+	if M.totemSlotsUnanswered then
+		return
+	end
 	local totem = M.totems[slot]
 	local s = M.combat
 	if not totem then
+		if not s and M.emptySlotsSayOnlyNo then
+			return false
+		end
 		-- In a fight the game answers "there is a totem" for the slot of every element the shaman
 		-- has learnt, standing or not (M.emptySlotsSayYes); an empty one has no time on it.
 		return SealIf(s, s and M.emptySlotsSayYes or false), SealIf(s, ""), SealIf(s, 0), SealIf(s, 0), SealIf(s, 0)
 	end
 	return SealIf(s, true), SealIf(s, totem.name or "Totem"), SealIf(s, totem.start), SealIf(s, totem.length), SealIf(s, totem.icon)
 end
+-- The documentation promises a duration object for every slot (not nilable). The game hands
+-- back nothing for an empty one: a shaman's report from the game, where 0.3.9 gave that nothing
+-- to a sweep at every reload. M.emptySlotsHaveSpans is the documentation's way, kept as a
+-- switch because nobody has seen what the game does about an empty slot in a fight.
 function GetTotemDuration(slot)
 	Plain("GetTotemDuration", slot)
 	local totem = M.totems[slot]
-	return Duration(totem and totem.start or 0, totem and totem.length or 0, M.combat)
+	if not totem then
+		if M.emptySlotsHaveSpans then
+			return Duration(0, 0, M.combat)
+		end
+		return nil
+	end
+	return Duration(totem.start, totem.length, M.combat)
 end
 
 ---------------------------------------------------------------------------
