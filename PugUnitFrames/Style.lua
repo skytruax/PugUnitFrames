@@ -106,7 +106,11 @@ Style.THREAT = {
 }
 
 Style.CAST = { 0.93, 0.74, 0.28 }
-Style.CAST_LOCKED = { 0.74, 0.56, 0.42 } -- a cast that cannot be interrupted: a greyed orange, plainly not the cast's gold
+-- Where a frame tells the two apart (the target's and the focus's cast bars, as they start): a
+-- cast that can be interrupted is green and one that cannot is red. Far apart on purpose: up to
+-- 0.3.9 the two were the cast's gold and a grayed orange, which in a fight looked the same.
+Style.CAST_OPEN = { 0.30, 0.72, 0.36 }
+Style.CAST_SHUT = { 0.78, 0.22, 0.22 }
 -- A group member's health bar by the part played, where a frame asks for that: blue for a tank
 -- and green for a healer, as the game's own marks for the two are. Nobody else's bar changes.
 Style.ROLE = { TANK = { 0.30, 0.52, 0.90 }, HEALER = { 0.25, 0.78, 0.45 } }

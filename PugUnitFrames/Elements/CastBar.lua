@@ -2,8 +2,9 @@ local ADDON, ns = ...
 
 -- The cast bar, under the plate: the spell's icon, its name, a timer that fills for a cast and
 -- drains for a channel with a bright edge where the fill ends, and a shield while it cannot be
--- interrupted. Where the frame asks for it, such a cast is also a greyed orange and not the
--- cast's gold, so that it is told apart before the shield is looked for.
+-- interrupted. Where the frame asks for it (the target's and the focus's, as they start), the
+-- bar's color says the same before the shield is looked for: green for a cast that can be
+-- interrupted, red for one that cannot. Elsewhere every cast is the cast's gold.
 local Frame, Style, Sealed = ns.Frame, ns.Style, ns.Sealed
 local L = ns.L
 
@@ -217,10 +218,13 @@ function CastBar.Layout(frame, cfg, on)
 	cast.bar:SetPoint("BOTTOMRIGHT", cast, "BOTTOMRIGHT", -pixel, pixel)
 	cast.bar:SetStatusBarTexture(Style.texture)
 	cast.trough:SetTexture(Style.texture)
-	-- The colours a cast is drawn in (Sealed.CastToParts lays them on when one begins).
-	local open = Tints(Style.CAST)
+	-- The colors a cast is drawn in (Sealed.CastToParts lays them on when one begins): green
+	-- and red where the frame tells a cast that can be interrupted from one that cannot, and
+	-- the cast's gold for every cast where it does not.
+	local told = cfg.castLocked
+	local open = Tints(told and Style.CAST_OPEN or Style.CAST)
 	cast.parts.open = open
-	cast.parts.shut = cfg.castLocked and Tints(Style.CAST_LOCKED) or nil
+	cast.parts.shut = told and Tints(Style.CAST_SHUT) or nil
 	cast.trough:SetVertexColor(open[4], open[5], open[6])
 
 	local fill = cast.bar:GetStatusBarTexture()

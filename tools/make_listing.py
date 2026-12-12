@@ -89,7 +89,10 @@ POWER = {"MANA": (0.27, 0.53, 0.93), "RAGE": (0.83, 0.24, 0.22), "ENERGY": (0.94
 HOSTILE = (0.84, 0.29, 0.24)
 GONE = (0.42, 0.43, 0.45)  # the bar of someone dead or offline
 CAST = (0.93, 0.74, 0.28)
-CAST_LOCKED = (0.74, 0.56, 0.42)  # a cast that cannot be interrupted, as Style.CAST_LOCKED has it
+# On a frame that tells them apart (the target and the focus, as they start): a cast that can be
+# interrupted and one that cannot, as Style.CAST_OPEN and Style.CAST_SHUT have them.
+CAST_OPEN = (0.30, 0.72, 0.36)
+CAST_SHUT = (0.78, 0.22, 0.22)
 EASY = (185, 185, 185, 255)  # the level of a creature far below the player: the game's grey, lifted as Texts.lua lifts it
 HEAL = (0.45, 0.92, 0.55)
 THREAT = (0.90, 0.22, 0.18)
@@ -194,8 +197,9 @@ def cast_bar(canvas, left, top, k, width, height, spell, done, icon, shield=Fals
     """A cast bar as CastBar.lua lays it out: icon, timer, spell name, the time left and the
     whole cast in numbers before the end of the bar, and a shield at the end while the cast
     cannot be interrupted. An interrupted one is full and red for a moment, without numbers.
-    `locked` draws it in the greyed orange a frame can give a cast that cannot be interrupted
-    (the target and the focus do, as they start). `whole` is the cast's length in seconds and
+    `locked` is a frame that tells casts apart by color (the target and the focus do, as they
+    start): green for one that can be interrupted, red for one that cannot (`shield`); without
+    it every cast is the cast's gold. `whole` is the cast's length in seconds and
     `numbers` what is written of it: "both", "left" or None."""
     px = max(1, round(k))
     w, h = round(width * k), round(height * k)
@@ -208,7 +212,7 @@ def cast_bar(canvas, left, top, k, width, height, spell, done, icon, shield=Fals
     canvas.alpha_composite(tile(square, icon), (left + px, top + px))
     bar_left = left + px + square + px
     bar_w = left + w - px - bar_left
-    cast_colour = CAST_LOCKED if locked else CAST
+    cast_colour = (CAST_SHUT if shield else CAST_OPEN) if locked else CAST
     colour = (0.86, 0.24, 0.20) if interrupted else cast_colour
     share = 1.0 if interrupted else done
     # Behind the fill, the cast colour under the theme's veil, as the empty part of a health bar is.
@@ -513,7 +517,7 @@ def target_frame(canvas, left, top, k, **extra):
 
 def focus_frame(canvas, left, top, k, **extra):
     told = dict(surname="Vilecaller", who="orc-male", portrait="left", health="77%", raid_mark=1, auras=[("Viper Sting", "poison"), ("Immolate", "magic")],
-                aura_side="above", aura_size=20, cast=("Shadow Bolt", 0.55, "Shadow Bolt"), cast_height=12)
+                aura_side="above", aura_size=20, cast=("Shadow Bolt", 0.55, "Shadow Bolt"), cast_height=12, locked=True)
     told.update(extra)
     return frame(canvas, left, top, k, 200, 40, 6, "Morgash", CLASS["WARLOCK"], 0.77, "MANA", 0.62, **told)
 
@@ -838,7 +842,7 @@ def combat():
     top = 640
     small_caps(canvas, (left, top - round(51 * k) - 22), "Debuffs rimmed by kind, its buffs above them")
     bottom = target_frame(canvas, left, top, k, cast=("Enrage", 0.48, "Enrage"), shield=True, locked=True, threat=True)
-    small_caps(canvas, (left, bottom + 34), "Gray orange, and a shield: it cannot be interrupted")
+    small_caps(canvas, (left, bottom + 34), "Red, and a shield: it cannot be interrupted")
     small_caps(canvas, (left, bottom + 72), "The red outline: it is on you", THREAT_TEXT)
     return canvas
 
@@ -870,12 +874,15 @@ def auras():
     casts = (70, 680, 950, 1000)
     card(canvas, casts, "Cast bars", "player, target, focus, pet, party")
     k = 2.05
-    rows = [("Holy Light", 0.62, "Holy Light", False, False, "a cast fills, a channel drains"),
-            ("Enrage", 0.44, "Enrage", True, False, "gray orange: uninterruptible"),
-            ("Frostbolt", 0.7, "Frostbolt", False, True, "a moment in red")]
-    for index, (spell, done, icon, shield, interrupted, told) in enumerate(rows):
-        y = 778 + index * 70
-        cast_bar(canvas, 110, y, k, 232, 18, spell, done, icon, shield, interrupted, locked=shield)
+    # Your own cast in the cast's gold; your target's in green or red, by whether it can be
+    # interrupted; and any cast that was, for a moment.
+    rows = [("Holy Light", 0.62, "Holy Light", False, False, False, "yours: fills, a channel drains"),
+            ("Shadow Bolt", 0.5, "Shadow Bolt", False, False, True, "your target's: interrupt it"),
+            ("Enrage", 0.44, "Enrage", True, False, True, "red and a shield: you cannot"),
+            ("Frostbolt", 0.7, "Frostbolt", False, True, True, "interrupted: a moment in red")]
+    for index, (spell, done, icon, shield, interrupted, apart, told) in enumerate(rows):
+        y = 770 + index * 56
+        cast_bar(canvas, 110, y, k, 232, 18, spell, done, icon, shield, interrupted, locked=apart)
         brand.text(canvas, (110 + round(232 * k) + 26, y + round(18 * k) / 2), told, 21, SOFT, "Medium", "lm")
 
     where = (980, 680, 1850, 1000)

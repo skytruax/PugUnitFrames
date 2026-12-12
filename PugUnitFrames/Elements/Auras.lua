@@ -486,6 +486,10 @@ local CLASS_BUFFS = {
 			1126, 5232, 5234, 5286, 5287, 6756, 8907, 8908, 9884, 9885, 16878, 24752,
 			364163, 1291335, 1310503, 21849, 21850,
 		},
+		{ -- Thorns
+			467, 782, 1075, 8914, 9756, 9910, 15438, 16877, 21335, 21337, 22128, 22351,
+			22696, 25640, 25777, 438294, 438326, 1213813, 1213816, 1213834, 1236308, 1291338, 1312955,
+		},
 	},
 	PALADIN = {
 		{ -- Blessing of Might, Blessing of Wisdom, Blessing of Kings, Blessing of Light, Greater Blessing of Might, Greater Blessing of Wisdom, Greater Blessing of Kings

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.10
+
+Changed:
+
+- **Your target's cast bar is green or red.** Green while the cast can be interrupted, red while it cannot, on the cast bar of your target and of your focus. Until now the two were the cast's gold and a grayed orange, and in a fight they looked the same. The shield on the end of a bar that cannot be interrupted is still there. It is the same setting under a new name, "Green if interruptible, else red" (Options > Frames > Bars): on for target and focus as before, and off for player, pet and party, whose casts stay gold. Switch it off to have every cast in gold.
+- **Druids are reminded of Thorns** as well as Mark of the Wild, beside the player frame: lit while it is on you, gray and blinking while it is not.
+
 ## v0.3.9
 
 New, asked for by a player:

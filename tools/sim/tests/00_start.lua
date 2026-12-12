@@ -31,7 +31,7 @@ test("a fresh install starts with the author's own settings, and its frames are 
 	assertEquals(6, units.target.buffs)
 	assertFalse(units.raid.enabled)
 	assertFalse(units.player.levelBadge)
-	assertTrue(units.target.castLocked, "grey orange for a cast that cannot be interrupted: the target")
+	assertTrue(units.target.castLocked, "green and red by whether a cast can be interrupted: the target")
 	assertTrue(units.focus.castLocked, "and the focus")
 	assertFalse(units.player.castLocked)
 	assertTrue(units.player.combat, "the in-combat mark: on where the other marks start on")

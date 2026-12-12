@@ -16,8 +16,9 @@ the player knows a spell, and only the player's own buffs are looked at.
 Which buffs: the ones a class keeps on itself all the time, and that run out or are lost on
 death. Left out on purpose are buffs with charges that a fight uses up (Lightning Shield), short
 ones that cost a fight's resources (Battle Shout), and ones only some builds or situations want
-(Thorns, resistance buffs). A reminder that blinks at someone who does not want the buff is
-worse than none.
+(resistance buffs). A reminder that blinks at someone who does not want the buff is worse than
+none. Thorns was left out for that reason at first and is in since 0.3.10: the addon's author
+plays a druid and missed it.
 
 With --check nothing is written: the exit status says whether the file already holds this list.
 """
@@ -46,6 +47,7 @@ CLASSES = [
     ]),
     ("DRUID", [
         ["Mark of the Wild", "Gift of the Wild"],
+        ["Thorns"],
     ]),
     ("PALADIN", [
         ["Blessing of Might", "Blessing of Wisdom", "Blessing of Kings", "Blessing of Light",

@@ -863,11 +863,11 @@ Test("another unit's cast is sealed and still drawn: timer, name, icon, shield",
 	False(cast:IsShown(), "cast over")
 end)
 
-Test("a cast that cannot be interrupted is a greyed orange on the target, and gold while it can be", function()
+Test("the target's cast bar is green while the cast can be interrupted and red while it cannot", function()
 	local ns = Login()
 	Target(HOGGER)
 	local cast = PugUnitFrames_target.cast
-	local gold, locked = ns.Style.CAST, ns.Style.CAST_LOCKED
+	local gold, green, red = ns.Style.CAST, ns.Style.CAST_OPEN, ns.Style.CAST_SHUT
 	local function Is(color, what)
 		local r, g, b = ns.Style.Toned(color)
 		Near(r, Value(cast.bar.barColor[1]), what)
@@ -881,53 +881,60 @@ Test("a cast that cannot be interrupted is a greyed orange on the target, and go
 	True(ns.db.units.target.castLocked, "a profile saved before this setting gains it as it starts: on for the target")
 
 	Cast("target", { name = "Fireball", icon = 135812, start = M.now, length = 2.5, id = 7 })
-	Sealed(cast.bar.barColor[1], "which of the two colours it is, is sealed with the cast: the game picks")
+	Sealed(cast.bar.barColor[1], "which of the two colors it is, is sealed with the cast: the game picks")
 	Sealed(cast.trough.vertex[1])
-	Is(gold, "a cast that can be interrupted is the cast's gold")
+	Is(green, "a cast that can be interrupted is green")
 
 	Cast("target", { name = "Shadow Bolt", icon = 1, start = M.now, length = 3, id = 8, shielded = true })
-	Is(locked, "one that cannot is a greyed orange")
+	Is(red, "one that cannot is red")
 	Equal(1, Value(cast.shield.alpha), "with the shield as before")
-	-- A greyed orange: red over green over blue as an orange has them, closer together than
-	-- the gold's, and darker than it.
-	True(locked[1] > locked[2] and locked[2] > locked[3], "an orange")
-	True(locked[1] - locked[3] < 0.6 * (gold[1] - gold[3]), "greyed")
-	True(locked[1] + locked[2] + locked[3] < gold[1] + gold[2] + gold[3], "and not as bright as the gold")
+	-- A green and a red, and nobody's guess which is which: each has its own part well above
+	-- the other two, and the two are nowhere near each other or the cast's gold. (Up to 0.3.9
+	-- they were gold and a grayed orange, which the addon's author could not tell apart in a fight.)
+	True(green[2] > green[1] + 0.3 and green[2] > green[3] + 0.3, "a green")
+	True(red[1] > red[2] + 0.4 and red[1] > red[3] + 0.4, "a red")
+	local function Apart(one, other)
+		return math.abs(one[1] - other[1]) + math.abs(one[2] - other[2]) + math.abs(one[3] - other[3])
+	end
+	True(Apart(green, red) > 0.9, "far apart")
+	True(Apart(green, gold) > 0.6 and Apart(red, gold) > 0.6, "and neither is the gold of a cast that is not told apart")
 
 	-- The game says so when a cast becomes one or the other part-way.
 	M.units.target.cast.shielded = false
 	M.Fire("UNIT_SPELLCAST_INTERRUPTIBLE", "target")
-	Is(gold, "gold from the moment it can be interrupted")
+	Is(green, "green from the moment it can be interrupted")
 	M.units.target.cast.shielded = true
 	M.Fire("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "target")
-	Is(locked, "and back")
+	Is(red, "and back")
 
-	-- Interrupted (by someone, somehow): red for a moment, and the next cast is coloured afresh.
+	-- Interrupted (by someone, somehow): the bar full and red for a moment with the word, and the
+	-- next cast is colored afresh.
 	M.units.target.cast = nil
 	M.Fire("UNIT_SPELLCAST_INTERRUPTED", "target")
 	Near(0.86 * ns.Style.theme.tone, cast.bar.barColor[1], "red")
+	Equal(ns.L["Interrupted"], cast.text.text)
 	M.Advance(1)
 	Cast("target", { name = "Fireball", icon = 135812, start = M.now, length = 2.5, id = 9 })
-	Is(gold, "the next cast")
+	Is(green, "the next cast")
 
-	-- A channel is coloured the same way.
+	-- A channel is colored the same way.
 	Cast("target", { name = "Drain Life", icon = 2, start = M.now, length = 5, id = 12, channel = true, shielded = true })
-	Is(locked, "a channel that cannot be interrupted")
+	Is(red, "a channel that cannot be interrupted")
 	Cast("target", { name = "Drain Life", icon = 2, start = M.now, length = 5, id = 13, channel = true })
-	Is(gold, "and one that can")
+	Is(green, "and one that can")
 
 	-- A setting of the frame's cast bar.
 	ns.db.units.target.castLocked = false
 	ns.Refresh()
 	Cast("target", { name = "Shadow Bolt", icon = 1, start = M.now, length = 3, id = 10, shielded = true })
 	PlainValue(cast.bar.barColor[1], "switched off, the game is not asked")
-	Is(gold, "and every cast is gold")
+	Is(gold, "and every cast is the cast's gold")
 	Equal(1, Value(cast.shield.alpha), "the shield still says which is which")
 	Equal(0, #ns.GetProblems())
 	Equal(0, #M.luaErrors)
 end)
 
-Test("grey orange for a cast that cannot be interrupted starts on for the target and the focus only", function()
+Test("green and red start on for the target and the focus only: the player's own cast bar is gold", function()
 	PugUnitFramesDB = {}
 	local ns = Login()
 	local units = ns.db.units
@@ -938,12 +945,19 @@ Test("grey orange for a cast that cannot be interrupted starts on for the target
 	False(units.pet.castLocked)
 	Equal(nil, units.targettarget.castLocked, "a frame with no cast bar has no such setting")
 	Equal(nil, units.raid.castLocked)
-	-- Switched on for the player, the player's own casts are coloured the same way.
+	local own = PugUnitFrames_player.cast
+	Cast("player", { name = "Heal", icon = 3, start = M.now, length = 2, id = 4 })
+	Near((ns.Style.Toned(ns.Style.CAST)), own.bar.barColor[1], "gold, as ever")
+	Near(select(2, ns.Style.Toned(ns.Style.CAST)), own.bar.barColor[2])
+	-- Switched on for the player, the player's own casts are colored the same way.
 	units.player.castLocked = true
 	ns.Refresh()
 	Cast("player", { name = "Hearthstone", icon = 6, start = M.now, length = 10, id = 11, shielded = true })
-	local r = ns.Style.Toned(ns.Style.CAST_LOCKED)
-	Near(r, Value(PugUnitFrames_player.cast.bar.barColor[1]))
+	local r = ns.Style.Toned(ns.Style.CAST_SHUT)
+	Near(r, Value(own.bar.barColor[1]))
+	Cast("player", { name = "Heal", icon = 3, start = M.now, length = 2, id = 12 })
+	local _, g = ns.Style.Toned(ns.Style.CAST_OPEN)
+	Near(g, Value(own.bar.barColor[2]), "green for one that can be interrupted")
 	Equal(0, #ns.GetProblems())
 end)
 
@@ -4642,6 +4656,29 @@ Test("icons that stand on the same side start after the reminders", function()
 	cfg.reminders = false
 	ns.Refresh()
 	Equal(4, container.anchors[1][4], "without reminders the icons are at the plate's end, as before")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a druid is reminded of Thorns as well as Mark of the Wild", function()
+	local MARK, THORNS = 1126, 467
+	SPELLS[MARK] = { name = "Mark of the Wild", icon = 136078 }
+	SPELLS[THORNS] = { name = "Thorns", icon = 136104 }
+	Caster("DRUID", { MARK, THORNS })
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_player, ns.db.units.player
+	local spots = Reminders(frame)
+	Equal(2, #spots, "two buffs a druid keeps up")
+	Equal(136078, spots[1].icon.texture, "Mark of the Wild first")
+	Equal(136104, spots[2].icon.texture, "Thorns under it")
+	Equal(-(cfg.auraSize + 2), spots[2].anchors[1][5])
+	Buffed(9910) -- Thorns at its highest rank, and no Mark
+	False((Cover(frame, spots[1])):IsVisible(), "Mark of the Wild is missing")
+	True((Cover(frame, spots[2])):IsVisible(), "Thorns is on, at any rank")
+	Buffed(MARK)
+	True((Cover(frame, spots[1])):IsVisible())
+	False((Cover(frame, spots[2])):IsVisible(), "and now Thorns is the one that blinks")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Buff reminders: Mark of the Wild, Thorns."))
 	Equal(0, #ns.GetProblems())
 end)
 

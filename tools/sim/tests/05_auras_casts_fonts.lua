@@ -230,7 +230,7 @@ test("the frames are lettered in the addon's font, text by text, and /pug status
 	NoProblems()
 end)
 
-test("a cast on the target that cannot be interrupted is a greyed orange, and gold while it can be", function()
+test("a cast on the target is green while it can be interrupted and red while it cannot", function()
 	assertTrue(ns.db.units.target.castLocked, "on for the target as it starts")
 	A_Admin.SetTarget("Hogger", 11, 1, true)
 	Tick()
@@ -258,15 +258,15 @@ test("a cast on the target that cannot be interrupted is a greyed orange, and go
 		SetCasting(true, false)
 		Hear("UNIT_SPELLCAST_START")
 		assertTrue(cast:IsVisible(), "the bar is up")
-		Is(ns.Style.CAST, "the cast's gold while it can be interrupted")
+		Is(ns.Style.CAST_OPEN, "green while it can be interrupted")
 		assertAlmostEquals(0, cast.shield:GetAlpha(), 0.01)
 		SetCasting(true, true)
 		Hear("UNIT_SPELLCAST_NOT_INTERRUPTIBLE")
-		Is(ns.Style.CAST_LOCKED, "a greyed orange once it cannot")
+		Is(ns.Style.CAST_SHUT, "red once it cannot")
 		assertAlmostEquals(1, cast.shield:GetAlpha(), 0.01, "with the shield")
 		SetCasting(true, false)
 		Hear("UNIT_SPELLCAST_INTERRUPTIBLE")
-		Is(ns.Style.CAST, "and gold again")
+		Is(ns.Style.CAST_OPEN, "and green again")
 
 		ns.db.units.target.castLocked = false
 		ns.Refresh()

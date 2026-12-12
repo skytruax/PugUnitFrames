@@ -33,7 +33,7 @@ local SETTING_LABELS = {
 	auraSize = "Icon size", auraPerRow = "Icons per row", buffSide = "Buffs go", debuffSide = "Debuffs go",
 	reminders = "Remind me of missing class buffs",
 	castbar = "Cast bar", castHeight = "Cast bar height",
-	castLocked = "Gray orange if uninterruptible", castTime = "Time on the cast bar",
+	castLocked = "Green if interruptible, else red", castTime = "Time on the cast bar",
 	threat = "Outline when attacked", range = "Fade when out of range", heals = "Healing on its way",
 	absorbs = "Shields on the health bar",
 	marks = "Marks (raid icon, ready check)", combat = "Combat and resting mark", dispel = "Light up debuffs I can remove",

@@ -83,8 +83,9 @@ error it caught: please open an issue with that text.
       <img src="curseforge/web/05-auras.jpg" alt="Debuff icons rimmed by kind, three cast bars, and the four places icons can go">
       <b>Buffs, debuffs and cast bars.</b> Icons with time left and stacks, debuffs rimmed in the
       color of their kind, on the target only your own if you like. Cast bars with a shield on a
-      cast that cannot be interrupted, which on the target and the focus is a gray orange and not
-      the cast's gold, and a moment of red when a cast is interrupted.
+      cast that cannot be interrupted; on the target and the focus the bar is green while the cast
+      can be interrupted and red while it cannot, and any cast that is interrupted stands a moment
+      in red.
     </td>
   </tr>
   <tr>
