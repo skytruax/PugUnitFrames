@@ -14,7 +14,7 @@ Everything a frame should tell you is there, and nothing shouts. Bars are colore
 
 ### Seven frames, yours to arrange
 
-Player, target, target of target, focus, pet, party and raid. Switch each one off, size it, scale it, and put it where you want it. The player, target, focus and pet have their own cast bars; the target shows its buffs and debuffs, and your combo points if you are a rogue or a druid. Shamans get their totems under the player frame and send one away with a right click, a druid in a form keeps a strip of mana under the form's bar, and a hunter sees how the pet feels beside its frame.
+Player, target, target of target, focus, pet, party and raid, and small frames for the pets of the others in your party, beside the party frames. Switch each one off, size it, scale it, and put it where you want it. The player, target, focus and pet have their own cast bars; the target shows its buffs and debuffs, and your combo points if you are a rogue or a druid. Shamans get their totems under the player frame and send one away with a right click, a druid in a form keeps a strip of mana under the form's bar, and a hunter sees how the pet feels beside its frame.
 
 You, your target, your focus and each party member have a portrait. A character's first name and surname are both written, on a line of their own wherever a frame has the height, which is also where a long creature name fits without being cut short; a raid frame writes the first name over the surname. An elite or rare creature has the game's own dragon beside its level, and a creature that one of your quests needs carries Questie's icon in the corner of the frame, if you run Questie.
 
@@ -59,7 +59,7 @@ Type **/pug unlock** and a green handle appears on every frame: drag one to move
 Type **/pug** for the options.
 
 - **/pug unlock** shows the handles; **/pug lock** puts them away.
-- **/pug reset player** (or target, targettarget, focus, pet, party, raid, all) puts a frame back where and how it started.
+- **/pug reset player** (or target, targettarget, focus, pet, party, partypet, raid, all) puts a frame back where and how it started.
 - **/pug profile** gives you your settings as text, and takes someone else's.
 - **/pug status** tells you the version and lists any error the addon caught. That is what to send when something looks wrong.
 
@@ -70,6 +70,9 @@ Click a frame to target, with Shift, Ctrl or Alt held as well, and right-click f
 - The game's own unit frames and cast bar step aside for these. Each can be kept: Options > AddOns > Pug Unit Frames.
 - The raid frames start switched off, and the game's own raid frames stay until you switch these on: Options > Frames > Raid > Show this frame. With them on, the party frames step aside while you are in a raid; switch "Hide the party frames in a raid" off there to have both.
 - The in-combat mark has its own switch on every frame (Options > Frames > Marks).
+- Your party's pets have frames of their own from the start (Options > Frames > Party pets). Switch them off there if you would rather not see them, or move them with /pug unlock.
+- While you rest, your own frame carries a moon, or the game's own rising Zs if you pick them: "Resting icon" (Options > Frames > Player > Marks).
+- An enemy's level is written in the color the game gives it for how hard the fight would be: gray, green, yellow, orange or red.
 - On party and raid frames a tank's health bar can be blue and a healer's green ("Color tanks and healers by role", Options > Frames > Party or Raid > Bars), and if you include yourself among the party frames you choose whether you stand first or last.
 - The game's own rows of buff and debuff icons can step aside too, once yours are on the player frame: tick "Buffs and debuffs" under Options > AddOns > Pug Unit Frames.
 - Mages, priests, druids, paladins, warlocks and hunters are reminded of their class's own buffs at the end of the player frame: a gray, blinking icon while one is missing. "Remind me of missing class buffs" (Options > Frames > Player > Icons) switches it off, and "Reminders go" beside it puts them at the left end or the right.

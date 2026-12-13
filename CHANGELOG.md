@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.12
+
+Fixed, reported by a player:
+
+- **An enemy's level has the color the game gives it.** The color of a level said the wrong thing over part of the range: a level 45 character saw creatures of level 41 and 42 in yellow and lower ones in gray, all of which the game itself shows in green. The addon had been working the color out from the two levels. It now asks the game how hard the fight would be, the same question the game's own target frame asks, so the two agree at every level.
+
+Changed, asked for by the same player:
+
+- **Bolder level colors.** The red of a creature far above you and the green of an easy one were pale, half way to white. The five colors (gray, green, yellow, orange, red) are now the game's own bright ones.
+
+New, asked for by a player:
+
+- **Frames for your party's pets.** "Party pets" (Options > Frames) is a new group of small frames, one for each pet the others in your party have out: a hunter's beast, a warlock's demon. Each is drawn like your own pet's frame, with its name, health and power, and takes a click to target and a right click for the menu. The group starts switched on and stands beside your party frames, wherever you have those: at their right, at their left if the right would be off the screen, or under them if your party stands side by side. Move it with `/pug unlock`, change it like any other frame, or switch it off with "Show this frame". In a raid it steps aside when the party frames do.
+- **A choice of resting icon.** "Resting icon" (Options > Frames > Player > Marks): the moon as before, or the game's own Zs rising beside your frame.
+
+Good to know:
+
+- `/pug status` has a new line, "Party pets", that says how many pet frames are on the screen. If a party member's pet has no frame, send that line and the errors under it.
+- If the pets start somewhere that suits you badly, `/pug reset partypet` puts them beside the party frames again, where those stand now.
+- If a level's color still looks wrong, tell us your level, the creature's level, and the color the game's own target frame gives it.
+- The options' row of frames has eight names now. In German, Spanish and French it takes a second line.
+
 ## v0.3.11
 
 Fixed, both reported by players:

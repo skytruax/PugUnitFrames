@@ -519,6 +519,138 @@ Test("leader, combat and resting marks follow the game", function()
 	Equal(ns.ART .. "Mark-Combat", marks.state.texture, "combat outranks resting")
 end)
 
+Test("resting is shown by the moon, or for those who choose it by the game's own rising Zs", function()
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_player, ns.db.units.player
+	local marks = frame.marks
+	Equal("moon", cfg.restIcon, "the moon, as it always was")
+	M.resting = true
+	M.Fire("PLAYER_UPDATE_RESTING")
+	Equal(ns.ART .. "Mark-Rest", marks.state.texture)
+	True(marks.state:IsShown())
+	Equal(nil, marks.rest, "nothing of the game's picture is made for someone who has not asked for it")
+
+	cfg.restIcon = "zzz"
+	ns.Refresh()
+	local rest, loop = marks.rest, marks.restLoop
+	Equal("UI-HUD-UnitFrame-Player-Rest-Flipbook", rest.zs.atlas, "the game's own sheet of pictures")
+	Equal(rest, rest.zs.anchors[1][2], "on a frame of its own, which it fills")
+	True(rest:IsShown(), "shown, as the player is resting")
+	False(marks.state:IsShown(), "in the moon's place, not beside it")
+	True(loop:IsPlaying(), "and played: without that the picture is the whole sheet at once")
+	Equal("REPEAT", loop.looping, "over and over")
+	Equal(1, #loop.animations)
+	local flip = loop.animations[1]
+	Equal("FlipBook", flip.kind)
+	Equal(6, flip.columns, "six pictures across")
+	Equal(7, flip.rows, "seven down")
+	Equal(42, flip.frames, "all of them")
+	Near(1.5, flip.seconds, "in the game's own time")
+	Equal(0, flip.frameWidth, "each picture its share of the sheet")
+	Equal(0, flip.frameHeight)
+	True(rest.width > marks.state.width, "drawn larger than the moon: most of it is the air the Zs rise through")
+	Equal(rest.width, rest.height)
+	-- The picture holds the whole climb, from a small z at its lower left: it is set up and to
+	-- the right of the moon's place, so that the first z is where the moon would be.
+	Equal(marks.state, rest.anchors[1][2], "placed by the moon")
+	Near(rest.width * 0.25, rest.anchors[1][5], "higher")
+	Near(rest.width * 0.29, rest.anchors[1][4], "and to the right, over the plate")
+
+	-- With no portrait at the left end the marks ride the right end of the edge: there the
+	-- picture is not set aside, or it would stand out past the plate.
+	cfg.portrait = "none"
+	ns.Refresh()
+	Equal("TOPRIGHT", marks.state.anchors[1][3], "the marks at the right end")
+	Near(0, rest.anchors[1][4], "the Zs straight above their place")
+	Near(rest.width * 0.25, rest.anchors[1][5])
+	cfg.portrait = "left"
+	ns.Refresh()
+	Equal("TOPLEFT", marks.state.anchors[1][3])
+	True(rest:IsShown() and loop:IsPlaying(), "still there after the frame was laid out again")
+
+	-- A fight outranks it, as it does the moon.
+	M.units.player.combat = true
+	M.Fire("UNIT_FLAGS", "player")
+	Equal(ns.ART .. "Mark-Combat", marks.state.texture)
+	True(marks.state:IsShown())
+	False(rest:IsShown(), "no Zs in a fight")
+	False(loop:IsPlaying())
+	M.units.player.combat = false
+	M.Fire("UNIT_FLAGS", "player")
+	True(rest:IsShown(), "back when it is over")
+	True(loop:IsPlaying())
+	False(marks.state:IsShown())
+
+	-- Out of the inn.
+	M.resting = false
+	M.Fire("PLAYER_UPDATE_RESTING")
+	False(rest:IsShown())
+	False(loop:IsPlaying(), "never shown without playing, never playing unseen")
+	M.resting = true
+	M.Fire("PLAYER_UPDATE_RESTING")
+	True(rest:IsShown() and loop:IsPlaying())
+
+	-- The moon again.
+	cfg.restIcon = "moon"
+	ns.Refresh()
+	False(rest:IsShown(), "the Zs are put away")
+	False(loop:IsPlaying())
+	True(marks.state:IsShown())
+	Equal(ns.ART .. "Mark-Rest", marks.state.texture)
+
+	-- With the combat and resting mark switched off there is neither: the Zs go as they stand
+	-- there, and do not come back while it is off.
+	cfg.restIcon = "zzz"
+	ns.Refresh()
+	True(rest:IsShown() and loop:IsPlaying(), "the Zs again")
+	cfg.combat = false
+	ns.Refresh()
+	False(marks.state:IsShown())
+	False(rest:IsShown(), "no resting mark of either kind")
+	False(loop:IsPlaying())
+	M.Fire("PLAYER_UPDATE_RESTING")
+	False(rest:IsShown())
+
+	-- However the Zs go out of sight and come back, they are playing when they are seen: an
+	-- animation stops with its frame going out of sight.
+	cfg.combat = true
+	ns.Refresh()
+	True(rest:IsVisible() and loop:IsPlaying())
+	M.Secure(function() frame:Hide() end)
+	False(rest:IsVisible(), "the whole frame put away")
+	False(loop:IsPlaying())
+	M.Secure(function() frame:Show() end)
+	True(rest:IsVisible(), "and back")
+	True(loop:IsPlaying(), "playing again")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the resting icon is a choice on the player's frame only, and a saved one that is neither is the moon", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { player = { restIcon = "stars" }, target = { restIcon = "zzz" } } } } }
+	local ns = Login()
+	Equal("moon", ns.db.units.player.restIcon)
+	Equal(nil, ns.db.units.target.restIcon, "no other frame has it")
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	page.sections.marks:Click()
+	local choice = page.controls.restIcon
+	True(choice:IsShown(), "on the player's frame")
+	Equal("Moon", choice.children[1]:GetText())
+	M.resting = true
+	M.Fire("PLAYER_UPDATE_RESTING")
+	choice.children[1]:Click("LeftButton")
+	Equal("zzz", ns.db.units.player.restIcon)
+	Equal("The game's Zzz", choice.children[1]:GetText())
+	True(PugUnitFrames_player.marks.rest:IsShown(), "and it is there at once")
+	choice.children[1]:Click("LeftButton")
+	Equal("moon", ns.db.units.player.restIcon, "round the end")
+	page.tabs.target:Click()
+	False(choice:IsShown(), "nobody else rests")
+	page.tabs.pet:Click()
+	False(choice:IsShown())
+	Equal(0, #ns.GetProblems())
+end)
+
 Test("the in-combat mark has a switch of its own, apart from the other marks", function()
 	local ns = Login() -- the bench has it on for the raid, as it was up to 0.3.5
 	Raid(3)
@@ -3795,12 +3927,11 @@ Test("switched on, the badge holds an elite's dragon and the number stands alone
 	Near(-(frame.pixel + (46 - 2 * frame.pixel) / 2), badge.anchors[1][4])
 	local withDragon = badge.width
 
-	-- The colour is the game's for how hard the fight would be, a little lighter to be read on
-	-- the dark tile.
-	local hard = GetCreatureDifficultyColor(11)
-	Near(hard.r + (1 - hard.r) * 0.25, texts.level.textColor[1], "the number")
-	Near(hard.g + (1 - hard.g) * 0.25, texts.level.textColor[2])
-	Near(hard.b + (1 - hard.b) * 0.25, badge.edge[2].color[3], "and the rim")
+	-- The color says how hard the fight would be: to a player of level 60 this one is none.
+	local tone = ns.Style.DIFFICULTY.trivial
+	Near(tone[1], texts.level.textColor[1], "the number")
+	Near(tone[2], texts.level.textColor[2])
+	Near(tone[3], badge.edge[2].color[3], "and the rim")
 
 	Target({ name = "Mottled Boar", level = 3, reaction = 2, canAttack = true })
 	False(texts.rank:IsShown(), "an ordinary creature has no dragon")
@@ -3825,6 +3956,76 @@ Test("switched on, the badge holds an elite's dragon and the number stands alone
 	True(other.rank:IsShown())
 	False(other.badge.back:IsShown(), "no tile behind a dragon alone")
 	Equal(PugUnitFrames_targettarget.health, other.rank.anchors[1][2], "it starts the line as ever")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the level of something that can be fought is colored by the game's own word on how hard the fight would be", function()
+	Player("MAGE", { level = 45 })
+	local ns = Login()
+	local texts = PugUnitFrames_target.texts
+	local tones = ns.Style.DIFFICULTY
+	local function Shows(level, tone, what)
+		Target({ name = "Stranglethorn Tiger", level = level, reaction = 2, canAttack = true })
+		Equal(tostring(level), texts.level.text)
+		for part = 1, 3 do
+			Near(tones[tone][part], texts.level.textColor[part], what)
+		end
+	end
+	-- What a mage of level 45 reported of 0.3.11: creatures of level 41 and 42 written as an
+	-- even fight, and lower ones as not worth fighting, all of which the game counts as easy.
+	Shows(42, "easy", "three levels below the player")
+	Shows(41, "easy", "four below")
+	Shows(36, "easy", "as far down as the game still counts it a fight")
+	Shows(35, "trivial", "under that it is none")
+	Shows(43, "fair", "two below is an even fight")
+	Shows(47, "fair", "and so is two above")
+	Shows(48, "hard", "three above")
+	Shows(50, "deadly", "five above")
+
+	-- It is the game's word and not a sum over the two levels: where the game says otherwise,
+	-- the game is believed.
+	Target({ name = "Training Dummy", level = 45, reaction = 2, canAttack = true, difficulty = "Trivial" })
+	Near(tones.trivial[1], texts.level.textColor[1], "a creature of the player's own level that the game calls no fight")
+	Near(tones.trivial[2], texts.level.textColor[2])
+	Target({ name = "Ragged Scavenger", level = 40, reaction = 2, canAttack = true, difficulty = "Impossible" })
+	Near(tones.deadly[2], texts.level.textColor[2], "and one five levels below that it calls deadly")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the five tones of a level are told apart, and the red and the green are not pale", function()
+	local ns = Login()
+	local tones = ns.Style.DIFFICULTY
+	local seen = {}
+	for _, name in ipairs({ "trivial", "easy", "fair", "hard", "deadly" }) do
+		local tone = tones[name]
+		True(tone, name)
+		local key = ("%.2f %.2f %.2f"):format(tone[1], tone[2], tone[3])
+		False(seen[key], name .. " has a tone of its own")
+		seen[key] = true
+	end
+	-- Up to 0.3.11 the red was 1, 0.51, 0.51 and the green 0.59, 0.86, 0.59: half way to white.
+	True(tones.deadly[2] <= 0.42 and tones.deadly[3] <= 0.42, "the red is a red")
+	True(tones.easy[1] <= 0.45 and tones.easy[3] <= 0.45 and tones.easy[2] >= 0.90, "the green is a green")
+end)
+
+Test("a level too high for the game to tell is written ?? in the deadly tone, and nobody friendly is asked about", function()
+	local ns = Login()
+	local texts = PugUnitFrames_target.texts
+	M.difficultyAsked = 0
+	Target({ name = "Onyxia", level = -1, reaction = 2, canAttack = true, classification = "worldboss" })
+	Equal("??", texts.level.text:sub(1, 2))
+	local deadly = ns.Style.DIFFICULTY.deadly
+	Near(deadly[1], texts.level.textColor[1])
+	Near(deadly[2], texts.level.textColor[2])
+	Equal(0, M.difficultyAsked, "the game is not asked how hard something is whose level it will not tell")
+
+	Target(Friend(5, { inGroup = false }))
+	Near(ns.Style.theme.text[1], texts.level.textColor[1], "someone who cannot be fought has the level in the tone of the name")
+	Near(ns.Style.theme.text[3], texts.level.textColor[3])
+	Equal(0, M.difficultyAsked, "and the game is not asked how hard a fight a friend would be")
+
+	Target(HOGGER)
+	True(M.difficultyAsked > 0, "it is asked about someone who can be fought")
 	Equal(0, #ns.GetProblems())
 end)
 
@@ -5365,3 +5566,298 @@ Test("/pug status shows the numbers as the game's own formatter writes them", fu
 	True(Printed("Time on the cast bar: 2.5s / 5.0s."))
 	Equal(0, #ns.GetProblems())
 end)
+
+---------------------------------------------------------------------------
+-- The party's pets
+---------------------------------------------------------------------------
+-- Gives one of the others in the party a pet, or with no fields takes it away, as the game
+-- would: its header for pets lists them again, then everyone is told.
+local function PartyPet(index, fields)
+	local pet
+	if fields then
+		pet = {
+			name = "Pet" .. index, level = 58, playerControlled = true, inGroup = true, reaction = 5,
+			health = 900, healthMax = 1200, powerType = 2, powerToken = "FOCUS", power = 60, powerMax = 100,
+		}
+		for key, value in pairs(fields) do
+			pet[key] = value
+		end
+	end
+	M.SetUnit("partypet" .. index, pet)
+	M.PetChanged("party" .. index)
+	M.UpdateUnitWatch()
+end
+
+local function PetButton(ns, index)
+	return ns.Group.Get("partypet"):GetAttribute("child" .. index)
+end
+
+Test("the pets of the others in the party have frames of their own, in the party's order", function()
+	local ns = Login()
+	Party(3)
+	local header = ns.Group.Get("partypet")
+	True(header, "a group of its own")
+	True(header.listsPets, "the game's own header for pets")
+	Equal(nil, PetButton(ns, 1), "nobody has a pet out: no frames")
+
+	PartyPet(1, { name = "Boar" })
+	PartyPet(3, { name = "Imp" })
+	local first, second = PetButton(ns, 1), PetButton(ns, 2)
+	Equal("partypet1", first.unit)
+	Equal("partypet3", second.unit, "the next pet there is, whoever's it is")
+	Equal("partypet", first.kind)
+	True(first:IsVisible())
+	True(second:IsVisible())
+	Equal("Boar", Value(first.texts.name.text), "by its name")
+	Equal("Imp", Value(second.texts.name.text))
+	local cfg = ns.db.units.partypet
+	Equal(cfg.width, first:GetWidth(), "at the size its settings say")
+	Equal(cfg.height, first:GetHeight())
+	True(first.active.Health, "with its health")
+	True(first.active.Power, "and what it runs on")
+	Equal("target", first:GetAttribute("type1"), "a click targets it")
+	Equal("togglemenu", first:GetAttribute("*type2"), "a right click opens its menu")
+	True(ClickCastFrames[first], "and it is offered to addons that bind spells to clicks")
+	Equal("TOP", header:GetAttribute("point"), "under one another, as its settings start")
+	Equal(-(cfg.spacing), header:GetAttribute("yOffset"))
+
+	-- The player's own pet has its own frame and is not among them.
+	M.SetUnit("pet", { name = "Cat", playerControlled = true, reaction = 5 })
+	M.PetChanged("player")
+	M.UpdateUnitWatch()
+	Equal(nil, PetButton(ns, 3), "two pets of the others, two frames")
+	True(PugUnitFrames_pet:IsShown())
+
+	-- One is sent away: those left move up.
+	PartyPet(1, nil)
+	Equal("partypet3", PetButton(ns, 1).unit)
+	Equal("Imp", Value(PetButton(ns, 1).texts.name.text))
+	False(PetButton(ns, 2):IsVisible(), "and a frame is left over, out of sight")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a pet called in the middle of a fight gets its frame there and then", function()
+	local ns = Login()
+	Party(2)
+	M.SetCombat(true)
+	PartyPet(2, { name = "Voidwalker" })
+	local button = PetButton(ns, 1)
+	True(button and button:IsVisible(), "made by the game, in the fight")
+	Equal("partypet2", button.unit)
+	Equal("Voidwalker", Value(button.texts.name.text), "and drawn")
+	Equal(ns.db.units.partypet.width, button:GetWidth(), "at its size")
+	M.SetCombat(false)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a pet changed for another is drawn again, though its frame keeps its unit", function()
+	local ns = Login()
+	Party(1)
+	PartyPet(1, { name = "Boar", health = 900 })
+	local button = PetButton(ns, 1)
+	Equal("Boar", Value(button.texts.name.text))
+	-- Another creature under the same unit: the game's header has nothing to change.
+	M.units.partypet1.name = "Wolf"
+	M.PetChanged("party1")
+	Equal("partypet1", button.unit)
+	Equal("Wolf", Value(button.texts.name.text), "the new pet's name")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the party's pets start beside the party frames, level with the first member", function()
+	PugUnitFramesDB = {}
+	local ns = Login()
+	local party, pets = ns.db.units.party, ns.db.units.partypet
+	True(pets.enabled, "there from the start")
+	local room = ns.Elements.Auras.Room(party)
+	True(room.right > 0, "the party starts with its debuffs at its right")
+	Equal(math.floor(party.x + (party.width + room.right + 10) * party.scale + 0.5), pets.x, "past the party's plates and their icons")
+	Equal(party.y, pets.y)
+	Equal(party.growth, pets.growth, "running the way the party runs")
+	Equal(ns.Defaults.UNITS.partypet.x, pets.x, "which is the place the starting settings name")
+	Equal(ns.Defaults.UNITS.partypet.y, pets.y)
+	local header = ns.Group.Get("partypet")
+	Equal("TOPLEFT", header.anchors[1][1], "the group is placed by its corner")
+	Near(pets.x / pets.scale, header.anchors[1][4])
+	Near(pets.y / pets.scale, header.anchors[1][5])
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("settings saved before there were frames for the pets get them beside their own party frames", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = {
+		party = { x = 100, y = 50, scale = 1, growth = "up", buffs = 0, debuffs = 0 },
+	} } } }
+	local ns = Login()
+	local party, pets = ns.db.units.party, ns.db.units.partypet
+	Equal(100 + party.width + 10, pets.x, "at the right of where that player's party stands")
+	Equal(50, pets.y)
+	Equal("up", pets.growth, "growing upwards as it does")
+	Equal("BOTTOMLEFT", ns.Group.Get("partypet").anchors[1][1], "from the same corner")
+	Equal(3, PugUnitFramesDB.schema, "the saved settings are laid out as before")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a party that stands side by side has the pets underneath, and a party at the screen's right edge has them at its left", function()
+	PugUnitFramesDB = { schema = 3, profiles = {
+		Default = { units = { party = { x = -300, y = 200, scale = 1, growth = "right", buffs = 0, debuffs = 0, castbar = true, castHeight = 12 } } },
+		Edge = { units = { party = { x = 600, y = 0, scale = 1, growth = "down", buffs = 0, debuffs = 0 } } },
+	} }
+	local ns = Login()
+	local party, pets = ns.db.units.party, ns.db.units.partypet
+	Equal(-300, pets.x, "under the row's start")
+	Equal(200 - (party.height + 12 + 3 + 10), pets.y, "below the plates and their cast bars")
+	Equal("right", pets.growth)
+
+	-- At the right there is no room for them on the screen: they stand at the party's left.
+	local edge = PugUnitFramesDB.profiles.Edge.units.partypet
+	Equal(600 - 10 - edge.width, edge.x, "their right end short of the party's left")
+	Equal(0, edge.y)
+	True(600 + 200 + 10 + edge.width > UIParent:GetWidth() / 2 - 12, "(the right would have been off the screen)")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("pets a player has placed stay where they were put, and a reset puts them beside the party again", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = {
+		party = { x = 100, y = 50, scale = 1, buffs = 0, debuffs = 0 },
+		partypet = { x = 7, y = 9, growth = "right" },
+	} } } }
+	local ns = Login()
+	local pets = ns.db.units.partypet
+	Equal(7, pets.x)
+	Equal(9, pets.y)
+	Equal("right", pets.growth, "nor is anything else of theirs touched")
+	SlashCmdList.PUGUNITFRAMES("reset partypet")
+	pets = ns.db.units.partypet
+	Equal(100 + ns.db.units.party.width + 10, pets.x, "beside the party, where it stands now")
+	Equal(50, pets.y)
+	Equal("down", pets.growth)
+	Equal(100, ns.db.units.party.x, "the party is left where it was")
+
+	-- Everything reset on a wide screen: the party goes to its place there, the pets with it.
+	UIParent.width = 2134
+	SlashCmdList.PUGUNITFRAMES("reset all")
+	local party = ns.db.units.party
+	Equal(-652, party.x)
+	local room = ns.Elements.Auras.Room(party)
+	Equal(math.floor(-652 + (party.width + room.right + 10) * party.scale + 0.5), ns.db.units.partypet.x)
+	Equal(35, ns.db.units.partypet.y)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the party's pets step aside in a raid with the party frames, and can be switched off", function()
+	local ns = Login() -- the bench has the raid frames on, which hide the party frames in a raid
+	Party(2)
+	PartyPet(1, { name = "Boar" })
+	local header = ns.Group.Get("partypet")
+	True(header:IsShown())
+	True(PetButton(ns, 1):IsVisible())
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Party pets: 1 on screen."), "/pug status counts them")
+	-- A second pet comes and goes: its frame is left over, out of sight, and is not counted.
+	PartyPet(2, { name = "Imp" })
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Party pets: 2 on screen."))
+	PartyPet(2, nil)
+	True(PetButton(ns, 2) ~= nil and not PetButton(ns, 2):IsVisible())
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Party pets: 1 on screen."), "only the frames that are up")
+
+	Raid(12)
+	M.UpdateUnitWatch()
+	False(ns.Group.Get("party"):IsShown(), "in a raid the party frames are away")
+	False(header:IsShown(), "and the pets with them")
+	Party(2)
+	M.UpdateUnitWatch()
+	True(header:IsShown(), "back in a party")
+
+	ns.db.units.partypet.enabled = false
+	ns.Refresh()
+	False(header:IsShown(), "switched off")
+	False(PetButton(ns, 1):IsVisible())
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Party pets: switched off."))
+	ns.db.units.partypet.enabled = true
+	ns.Refresh()
+	True(PetButton(ns, 1):IsVisible(), "and on again")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the party's pets have a handle to move them by, the size of four pets", function()
+	local ns = Login()
+	ns.Movers.SetLocked(false)
+	local cfg, handle = ns.db.units.partypet, Handle("partypet")
+	True(handle and handle:IsShown())
+	Equal("TOPLEFT", handle.point, "measured from the group's corner")
+	Equal(cfg.width, handle:GetWidth())
+	Equal(4 * cfg.height + 3 * cfg.spacing, handle:GetHeight())
+	handle.dropped = { "TOPLEFT", UIParent, "CENTER", -40, 120 }
+	handle:GetScript("OnDragStop")(handle)
+	handle.dropped = nil
+	Equal(-40, cfg.x)
+	Equal(120, cfg.y)
+	Equal(-40, ns.Group.Get("partypet").anchors[1][4], "the group went there")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the options have a page for the party's pets, and the row of frames wraps where it runs out of room", function()
+	local ns = Login()
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	local tab = page.tabs.partypet
+	True(tab, "a tab of its own")
+	Equal("Party pets", tab:GetText())
+	Equal(-44, tab.anchors[1][5], "in English the eight fit on one line")
+	Equal(-44, page.tabs.raid.anchors[1][5])
+	Equal(0, page.lowered)
+	tab:Click()
+	Equal("partypet", page.kind)
+	True(page.controls.enabled:IsShown())
+	True(page.controls.width:IsShown())
+	True(page.controls.spacing:IsShown(), "the gap between the pets")
+	False(page.controls.showPlayer:IsShown(), "the player's own pet has its frame")
+	page.controls.enabled:SetChecked(false)
+	page.controls.enabled:Click()
+	False(ns.db.units.partypet.enabled, "switched off from the page")
+	False(ns.Group.Get("partypet"):IsShown())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("in a language with longer names the row of frames takes a second line and the page moves down", function()
+	M.locale = "deDE"
+	local ns = Login()
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	Equal("Gruppenbegleiter", page.tabs.partypet:GetText())
+	Equal(-44, page.tabs.partypet.anchors[1][5], "still on the first line")
+	Equal(-70, page.tabs.raid.anchors[1][5], "the last one starts a second line")
+	Equal(16, page.tabs.raid.anchors[1][4], "at the left")
+	Equal(26, page.lowered)
+	Equal(-100, page.sections.frame.anchors[1][5], "the parts of a frame's settings under it")
+	Equal(-138, page.controls.enabled.anchors[1][5], "and the controls under those")
+	for kind, tab in pairs(page.tabs) do
+		True(tab.anchors[1][4] + tab:GetWidth() <= 666, kind .. " ends on the page")
+	end
+	Equal(0, #ns.GetProblems())
+end)
+
+for _, language in ipairs({ "esES", "frFR" }) do
+	Test("the row of frames ends on the page in " .. language .. ", on as many lines as it needs", function()
+		M.locale = language
+		local ns = Login()
+		Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+		local page = ns.Options.pages.frames
+		local lowest = 0
+		for kind, tab in pairs(page.tabs) do
+			True(tab.anchors[1][4] >= 16, kind .. " starts on the page")
+			True(tab.anchors[1][4] + tab:GetWidth() <= 666, kind .. " ends on the page")
+			lowest = math.min(lowest, tab.anchors[1][5])
+		end
+		Equal(-44 - page.lowered, lowest, "the page knows how far down the row goes")
+		Equal(-74 - page.lowered, page.sections.frame.anchors[1][5], "and what is under it starts below")
+		True(page.lowered > 0, "the names are longer than the English ones: a second line")
+		Equal(0, #ns.GetProblems())
+	end)
+end

@@ -23,6 +23,18 @@ local READY_ART = { ready = ART .. "Mark-Ready", notready = ART .. "Mark-NotRead
 local READY_LINGER = 6 -- seconds the answers stay up after a ready check ends
 local ROLE_ART = { TANK = ART .. "Mark-Tank", HEALER = ART .. "Mark-Healer", DAMAGER = ART .. "Mark-Damage" }
 
+-- Resting is shown by this addon's moon or, for those who choose it (the setting restIcon, on
+-- the player's frame), by the game's own picture for it: the sleeper's Zs that drift up beside
+-- its player frame. That is one sheet of 42 small pictures, six across and seven down, which the
+-- game plays through in a second and a half, over and over; it is played here the same way.
+local REST_SHEET = "UI-HUD-UnitFrame-Player-Rest-Flipbook"
+local REST_ACROSS, REST_DOWN, REST_SECONDS = 6, 7, 1.5
+-- Each picture holds the whole climb: a small z at its lower left, larger ones above and to the
+-- right of it. So it is drawn larger than the other marks and set up and to the right of the
+-- moon's place by this much of its size, which puts the first z where the moon would sit and
+-- lets the others rise from there.
+local REST_SIZE, REST_RISE, REST_ASIDE = 1.75, 0.25, 0.29
+
 -- The flag is white and takes the colour of the side its bearer fights for; amber for someone
 -- who is everybody's enemy (a free-for-all area), or whose side the game does not name.
 local SIDE = { Alliance = { 0.36, 0.58, 0.96 }, Horde = { 0.90, 0.26, 0.21 } }
@@ -49,6 +61,35 @@ function Marks.Create(frame)
 	marks.pvp:SetTexture(ART .. "Mark-PvP")
 	marks.center = holder:CreateTexture(nil, "OVERLAY") -- ready check answer or resurrection
 	frame.marks = marks
+end
+
+-- The game's resting picture and what plays it, made the first time someone chooses it. It has
+-- a frame of its own, as the game's has: without its animation the picture is the whole sheet at
+-- once, and an animation stops when its frame goes out of sight, so it is started each time the
+-- frame comes into view, by whatever road that is.
+local function MakeRest(marks)
+	local rest = CreateFrame("Frame", nil, marks.holder)
+	rest:Hide()
+	rest.zs = rest:CreateTexture(nil, "OVERLAY")
+	rest.zs:SetAllPoints(rest)
+	rest.zs:SetAtlas(REST_SHEET)
+	local loop = rest.zs:CreateAnimationGroup()
+	loop:SetLooping("REPEAT")
+	local flip = loop:CreateAnimation("FlipBook")
+	flip:SetDuration(REST_SECONDS)
+	flip:SetFlipBookRows(REST_DOWN)
+	flip:SetFlipBookColumns(REST_ACROSS)
+	flip:SetFlipBookFrames(REST_ACROSS * REST_DOWN)
+	-- Nought for both: each picture is its share of the sheet, as the game's own frame has it.
+	flip:SetFlipBookFrameWidth(0)
+	flip:SetFlipBookFrameHeight(0)
+	rest:SetScript("OnShow", function()
+		loop:Play()
+	end)
+	rest:SetScript("OnHide", function()
+		loop:Stop()
+	end)
+	marks.rest, marks.restLoop = rest, loop
 end
 
 -- The small marks that ride the plate's top edge side by side, in the order they stand in. One
@@ -117,6 +158,22 @@ function Marks.Layout(frame, cfg, on)
 		end
 	end
 
+	-- The game's Zs in the moon's place, for whoever chose them (ShowState shows them).
+	marks.zzz = (has.state and frame.kind == "player" and cfg.restIcon == "zzz") or false
+	if marks.zzz and not marks.rest then
+		MakeRest(marks)
+	end
+	if marks.rest then
+		local size = small * REST_SIZE
+		marks.rest:ClearAllPoints()
+		marks.rest:SetSize(size, size)
+		-- (At the right end of the edge it is not set aside: it would stand out past the plate.)
+		marks.rest:SetPoint("CENTER", marks.state, "CENTER", rowAtRight and 0 or size * REST_ASIDE, size * REST_RISE)
+		if not marks.zzz then
+			marks.rest:Hide()
+		end
+	end
+
 	marks.raid:ClearAllPoints()
 	if frame.nameRow and not narrow then
 		-- Two lines of text: the mark closes the name's line, at the right, clear of the name
@@ -144,15 +201,25 @@ function Marks.Layout(frame, cfg, on)
 end
 
 local function ShowState(frame, unit)
-	local state = frame.marks.state
+	local marks = frame.marks
+	local state = marks.state
+	local asleep = false -- resting, and shown by the game's Zs
 	if UnitAffectingCombat(unit) then
 		state:SetTexture(ART .. "Mark-Combat")
 		state:Show()
 	elseif frame.kind == "player" and IsResting() then
-		state:SetTexture(ART .. "Mark-Rest")
-		state:Show()
+		asleep = marks.zzz
+		if asleep then
+			state:Hide()
+		else
+			state:SetTexture(ART .. "Mark-Rest")
+			state:Show()
+		end
 	else
 		state:Hide()
+	end
+	if marks.rest then
+		marks.rest:SetShown(asleep)
 	end
 end
 

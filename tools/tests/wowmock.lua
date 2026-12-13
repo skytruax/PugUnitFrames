@@ -337,10 +337,6 @@ C_ClassColor = {
 	end,
 }
 
-function GetCreatureDifficultyColor(level)
-	Plain("GetCreatureDifficultyColor", level)
-	return { r = 1, g = level >= 999 and 0.1 or 0.82, b = 0 }
-end
 
 ---------------------------------------------------------------------------
 -- Numbers to text. These take sealed numbers from addon code and answer with sealed text.
@@ -816,13 +812,42 @@ function Region:Show()
 		end
 	end
 end
+-- Going out of sight, its own doing or a parent's: an animation on a frame or on one of its
+-- pictures stops there and then (it does not start again by itself when the frame is back), and
+-- the frame's OnHide runs.
+local function StopAnimations(region)
+	for _, group in ipairs(region.animationGroups or {}) do
+		rawset(group, "playing", false)
+	end
+end
+local function Vanished(region)
+	StopAnimations(region)
+	for _, part in ipairs(region.regions or {}) do
+		StopAnimations(part)
+	end
+	if region.scripts and region.scripts.OnHide then
+		region.scripts.OnHide(region)
+	end
+	for _, child in ipairs(region.children or {}) do
+		if child.shown then
+			Vanished(child)
+		end
+	end
+end
+
 function Region:Hide()
 	Forbid(self)
 	Guard(self, "Hide")
 	if self.shown then
+		local seen = self:IsVisible()
 		self.shown = false
-		if self.scripts and self.scripts.OnHide then
-			self.scripts.OnHide(self)
+		if seen then
+			Vanished(self)
+		else
+			StopAnimations(self)
+			if self.scripts and self.scripts.OnHide then
+				self.scripts.OnHide(self)
+			end
 		end
 	end
 end
@@ -1112,11 +1137,16 @@ function Frame:CreateAnimationGroup()
 	rawset(group, "owner", self)
 	rawset(group, "animations", {})
 	rawset(group, "playing", false)
+	self.animationGroups = self.animationGroups or {}
+	self.animationGroups[#self.animationGroups + 1] = group
 	return group
 end
+-- A texture can carry animations of its own, which then work on it.
+Texture.CreateAnimationGroup = Frame.CreateAnimationGroup
 function AnimationGroup:SetLooping(kind) assert(LOOPS[kind], "SetLooping needs NONE, REPEAT or BOUNCE") rawset(self, "looping", kind) end
+local ANIMATIONS = { Alpha = true, FlipBook = true }
 function AnimationGroup:CreateAnimation(kind)
-	assert(kind == "Alpha", "this model only has Alpha animations")
+	assert(ANIMATIONS[kind], "this model only has Alpha and FlipBook animations")
 	local animation = setmetatable({}, Animation)
 	rawset(animation, "kind", kind)
 	local animations = rawget(self, "animations")
@@ -1130,6 +1160,21 @@ function Animation:SetFromAlpha(alpha) Plain("SetFromAlpha", alpha) rawset(self,
 function Animation:SetToAlpha(alpha) Plain("SetToAlpha", alpha) rawset(self, "to", alpha) end
 function Animation:SetDuration(seconds) Plain("SetDuration", seconds) rawset(self, "seconds", seconds) end
 function Animation:SetSmoothing(kind) Plain("SetSmoothing", kind) rawset(self, "smoothing", kind) end
+-- A flip book: a sheet of pictures shown one at a time. Plain whole numbers only
+-- (SecretArguments = "AllowedWhenUntainted"); a width or height of 0 is each picture's share.
+local function FlipBookSetter(field, least)
+	return function(self, number)
+		assert(rawget(self, "kind") == "FlipBook", "only a FlipBook animation has " .. field)
+		Plain("a flip book's " .. field, number)
+		assert(type(number) == "number" and number >= least and number == math.floor(number), "a flip book's " .. field .. " is a whole number")
+		rawset(self, field, number)
+	end
+end
+Animation.SetFlipBookRows = FlipBookSetter("rows", 1)
+Animation.SetFlipBookColumns = FlipBookSetter("columns", 1)
+Animation.SetFlipBookFrames = FlipBookSetter("frames", 1)
+Animation.SetFlipBookFrameWidth = FlipBookSetter("frameWidth", 0)
+Animation.SetFlipBookFrameHeight = FlipBookSetter("frameHeight", 0)
 
 -- StatusBar ----------------------------------------------------------------
 Inherit(StatusBar, Frame)
@@ -1312,7 +1357,9 @@ function SecureActionButton_OnClick(self, mouseButton, down)
 	end
 end
 
-local PROTECTED_TEMPLATES = { SecureUnitButtonTemplate = true, SecureGroupHeaderTemplate = true, SecureActionButtonTemplate = true }
+local PROTECTED_TEMPLATES = {
+	SecureUnitButtonTemplate = true, SecureGroupHeaderTemplate = true, SecureGroupPetHeaderTemplate = true, SecureActionButtonTemplate = true,
+}
 
 local function IsTemplate(template, wanted)
 	while template do
@@ -1352,6 +1399,7 @@ function CreateFrame(kind, name, parent, template)
 		assert(template == "CooldownFrameTemplate" or template == "UICheckButtonTemplate" or template == "UIPanelButtonTemplate"
 			or template == "CustomAuraContainerTemplate"
 			or template == "SecureUnitButtonTemplate" or template == "SecureGroupHeaderTemplate"
+			or template == "SecureGroupPetHeaderTemplate"
 			or template == "SecureActionButtonTemplate" or M.templateScripts[template],
 			"this model has no template '" .. tostring(template) .. "'")
 		for protected in pairs(PROTECTED_TEMPLATES) do
@@ -1370,8 +1418,9 @@ function CreateFrame(kind, name, parent, template)
 		if template == "UICheckButtonTemplate" then
 			frame.Text = frame:CreateFontString()
 		end
-		if template == "SecureGroupHeaderTemplate" then
+		if template == "SecureGroupHeaderTemplate" or template == "SecureGroupPetHeaderTemplate" then
 			frame.isHeader = true
+			frame.listsPets = template == "SecureGroupPetHeaderTemplate"
 			frame.shown = false -- a header starts hidden until it is shown
 			frame.scripts.OnShow = function(self) M.UpdateHeader(self) end
 			frame.scripts.OnAttributeChanged = function(self, attribute)
@@ -1476,8 +1525,44 @@ function M.UpdateUnitWatch()
 	end)
 end
 
+-- The units a header for pets shows: of the members a header for the group would list, the pets
+-- of those who have one out (SecureGroupPetHeader_Update), each by its own unit.
+local function PetHeaderUnits(header)
+	local units = {}
+	local function Add(pet)
+		if M.units[pet] then
+			units[#units + 1] = pet
+		end
+	end
+	if M.raidSize > 0 and header:GetAttribute("showRaid") then
+		for index = 1, M.raidSize do
+			Add("raidpet" .. index)
+		end
+	elseif (M.raidSize > 0 or M.partySize > 0) and header:GetAttribute("showParty") then
+		if header:GetAttribute("showPlayer") then
+			Add("pet")
+		end
+		for index = 1, M.partySize do
+			Add("partypet" .. index)
+		end
+	elseif header:GetAttribute("showSolo") then
+		Add("pet")
+	end
+	if header:GetAttribute("sortDir") == "DESC" then
+		local backwards = {}
+		for index = #units, 1, -1 do
+			backwards[#backwards + 1] = units[index]
+		end
+		units = backwards
+	end
+	return units
+end
+
 -- The units a header shows, in order.
 local function HeaderUnits(header)
+	if header.listsPets then
+		return PetHeaderUnits(header)
+	end
 	local units = {}
 	-- As the game's SecureGroupHeaders.lua decides it: in a raid, a header that shows raids
 	-- lists the raid. One that does not, but shows parties, lists the player's own party, in a
@@ -1553,6 +1638,17 @@ function M.UpdateHeader(header)
 			index = index + 1
 		end
 	end)
+end
+
+-- Someone's pet came or went (`owner` is whose): the game's headers for pets list them again
+-- (secure code, so also in combat), then everyone is told.
+function M.PetChanged(owner)
+	for _, frame in ipairs(M.frames) do
+		if frame.isHeader and frame.listsPets and frame:IsVisible() then
+			M.UpdateHeader(frame)
+		end
+	end
+	M.Fire("UNIT_PET", owner or "party1")
 end
 
 -- The roster changed: the game's headers lay their buttons out again (secure code, so also in
@@ -1916,8 +2012,46 @@ end
 -- Characters are named by first name and surname, unique across a region, and a player may hide
 -- their own surname (M.hideOwnSurname).
 function RegionalUniqueNamesEnabled() return not M.realmNames end
+-- How hard a fight a unit would be for the player, as the game itself tells it (its own target
+-- frame colors the level by this). The answer carries no sealing flags in the documentation; a
+-- sealed unit is not taken from addon code. A unit can say its own (`difficulty`, one of the
+-- enum's names); otherwise it is told from the two levels the way the old world does: within two
+-- levels an even fight, five or more above the player deadly, below that easy down to a level
+-- that sinks with the player's own, and under that not worth it.
+Enum.RelativeContentDifficulty = { Trivial = 0, Easy = 1, Fair = 2, Difficult = 3, Impossible = 4 }
+local function LastTrivialLevel(level)
+	if level <= 5 then
+		return 0
+	elseif level <= 39 then
+		return level - 5 - math.floor(level / 10)
+	elseif level <= 59 then
+		return level - 1 - math.floor(level / 5)
+	end
+	return level - 9
+end
 C_PlayerInfo = {
 	ShouldDisplaySurname = function() return not M.hideOwnSurname end,
+	GetContentDifficultyCreatureForPlayer = function(token)
+		local unit = Unit(token, "GetContentDifficultyCreatureForPlayer")
+		assert(unit, "this model does not know what the game answers about a unit that is not there")
+		M.difficultyAsked = (M.difficultyAsked or 0) + 1
+		local kinds = Enum.RelativeContentDifficulty
+		if unit.difficulty then
+			return assert(kinds[unit.difficulty], "no such difficulty: " .. tostring(unit.difficulty))
+		end
+		local own = M.units.player.level
+		local apart = unit.level - own
+		if unit.level <= 0 or apart >= 5 then
+			return kinds.Impossible
+		elseif apart >= 3 then
+			return kinds.Difficult
+		elseif apart >= -2 then
+			return kinds.Fair
+		elseif unit.level > LastTrivialLevel(own) then
+			return kinds.Easy
+		end
+		return kinds.Trivial
+	end,
 }
 Constants = Constants or {}
 Constants.CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " ", CHARACTERNAME_REALMNAME_SEPARATOR = "-" }

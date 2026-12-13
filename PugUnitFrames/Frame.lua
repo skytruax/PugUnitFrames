@@ -36,7 +36,7 @@ Frame.BODY_LEVEL = 6
 Frame.SHADOW_REACH = 10
 Frame.SHADOW_DROP = 3
 
-local GROUP_KINDS = { party = true, raid = true }
+local GROUP_KINDS = ns.Defaults.GROUPED
 
 -- What a click on a unit frame does, as attributes of the secure button (Units.lua sets them on
 -- the single frames, Group.lua has the game set them on each member's button).

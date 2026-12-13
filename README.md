@@ -64,7 +64,8 @@ error it caught: please open an issue with that text.
     <td width="50%" valign="top">
       <img src="curseforge/web/02-frames.jpg" alt="A game screen with all seven frames labeled: raid, party, focus, pet, player, target, target of target">
       <b>Seven frames, yours to arrange.</b> Player, target, target of target, focus, pet, party,
-      and raid for 10, 20 or 40. Each can be switched off, sized, scaled and moved on its own.
+      and raid for 10, 20 or 40, and small frames for the pets of your party beside it. Each can
+      be switched off, sized, scaled and moved on its own.
     </td>
     <td width="50%" valign="top">
       <img src="curseforge/web/03-groups.jpg" alt="Party frames with a threat outline, incoming heal, removable debuff and range fade, beside a raid of twenty">
@@ -109,7 +110,9 @@ frame has the height (first name over surname on a raid frame), which is also wh
 name fits; the game's dragon beside the level of an elite or rare creature (and the level on a
 small badge at the foot of the portrait, for those who switch that on); Questie's icon on a
 creature that one of your quests needs, if you run [Questie](https://github.com/Questie/Questie);
-each party member's buffs in a row above the frame, as on the target; raid icons, resting, in
+each party member's buffs in a row above the frame, as on the target; an enemy's level in the
+color the game gives it for how hard the fight would be; raid icons, resting (under a moon, or the
+game's own rising Zs if you prefer them), in
 combat, ready-check answers and a resurrection on its way; the leader's crown, a mark for tank,
 healer and damage and a flag on anyone marked for fighting players, each of them switched on if you
 want it; shields drawn after the health as healing on its way is, with a pale cap on the end of
@@ -158,7 +161,7 @@ which is for when your own are on the player frame.
 | `/pug` | open the options |
 | `/pug unlock` | show a green box on every frame; drag one to move its frame |
 | `/pug lock` | put the boxes away |
-| `/pug reset <frame\|all>` | put a frame back where and how it started (`player`, `target`, `targettarget`, `focus`, `pet`, `party`, `raid`) |
+| `/pug reset <frame\|all>` | put a frame back where and how it started (`player`, `target`, `targettarget`, `focus`, `pet`, `party`, `partypet`, `raid`) |
 | `/pug profile` | your settings as text to copy; paste someone else's to bring them in as a new profile |
 | `/pug status` | version, what the game is sealing right now, and any errors caught this session |
 

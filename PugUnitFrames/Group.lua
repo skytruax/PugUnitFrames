@@ -1,18 +1,27 @@
 local ADDON, ns = ...
 
--- Party and raid frames.
+-- Party and raid frames, and the frames of the party's pets.
 --
 -- Each is one of the game's secure group headers: a frame that, by itself and also in the middle
 -- of a fight, makes a unit button for every member, lays the buttons out and points each at its
 -- member. What we give it is the template for a button (Templates.xml), a little secure code to
 -- size a new one, and the layout as attributes. Changing any of that is only possible out of
 -- combat.
+--
+-- The pets are the game's header for pets: the same thing, listing the pets the others in the
+-- party have out, each on a button of its own (partypet1 to partypet4), and listing them again
+-- by itself when one comes or goes. The player's own pet is not among them: it has its frame.
 local Group = {}
 ns.Group = Group
 
 local Frame = ns.Frame
 
-local headers = {} -- party = ..., raid = ...
+local headers = {} -- party = ..., partypet = ..., raid = ...
+
+-- The order they are made in, and the game's template for each.
+local GROUPS = { "party", "partypet", "raid" }
+local HEADER_TEMPLATES = { party = "SecureGroupHeaderTemplate", partypet = "SecureGroupPetHeaderTemplate", raid = "SecureGroupHeaderTemplate" }
+local MAX_PARTY_PETS = 4
 
 local MAX_RAID = 40
 local RAID_GROUPS = "1,2,3,4,5,6,7,8"
@@ -52,7 +61,8 @@ local NOT_IN_A_RAID = "[group:raid] hide; show"
 
 local function Rule(kind, cfg)
 	local raid = ns.db.units.raid
-	if kind == "party" and cfg.enabled and raid.enabled and raid.hideParty then
+	-- The party's pets come and go with the party frames there.
+	if (kind == "party" or kind == "partypet") and cfg.enabled and raid.enabled and raid.hideParty then
 		return NOT_IN_A_RAID
 	end
 	return nil
@@ -174,6 +184,13 @@ local function Configure(header, kind)
 		-- player is then the last of those who play the same part.
 		header:SetAttribute("groupBy", cfg.byRole and "ASSIGNEDROLE" or nil)
 		header:SetAttribute("groupingOrder", cfg.byRole and (last and ROLE_ORDER_BACKWARDS or ROLE_ORDER) or nil)
+	elseif kind == "partypet" then
+		-- The pets of the others in the party, in the party's order. Never the player's own,
+		-- which has its frame, and so nothing for a player alone.
+		header:SetAttribute("showParty", true)
+		header:SetAttribute("showRaid", false)
+		header:SetAttribute("showSolo", false)
+		header:SetAttribute("showPlayer", false)
 	else
 		header:SetAttribute("showRaid", true)
 		header:SetAttribute("showParty", false)
@@ -221,8 +238,8 @@ end
 
 -- Call out of combat, once.
 function Group.Spawn()
-	for _, kind in ipairs({ "party", "raid" }) do
-		local header = CreateFrame("Frame", "PugUnitFrames_" .. kind, UIParent, "SecureGroupHeaderTemplate")
+	for _, kind in ipairs(GROUPS) do
+		local header = CreateFrame("Frame", "PugUnitFrames_" .. kind, UIParent, HEADER_TEMPLATES[kind])
 		header.kind = kind
 		header:SetFrameStrata("LOW")
 		header:SetAttribute("template", "PugUnitFramesGroupButtonTemplate")
@@ -236,6 +253,7 @@ end
 -- players changes size (once the fight, if there is one, is over).
 ns.On("GROUP_ROSTER_UPDATE", function()
 	Frame.RefreshKind("party")
+	Frame.RefreshKind("partypet")
 	Frame.RefreshKind("raid")
 	local raid = headers.raid
 	if raid and raid.sizedFor ~= RaidScale(ns.db.units.raid) then
@@ -244,3 +262,28 @@ ns.On("GROUP_ROSTER_UPDATE", function()
 		end)
 	end
 end)
+
+-- Someone's pet came, went or was changed for another. The game's header lists the pets again by
+-- itself; a button that keeps its unit may stand for another creature now, and is drawn again.
+-- (Whose pet it was is not looked at: what an event carries along can be sealed.)
+ns.On("UNIT_PET", function()
+	Frame.RefreshKind("partypet")
+end)
+
+-- For /pug status: whether the party's pets have frames, and how many of those are up right now.
+function Group.PetStatus()
+	local header = headers.partypet
+	if not ns.db.units.partypet.enabled then
+		return ns.L["switched off"]
+	elseif not header then
+		return ns.L["not built yet (waiting for the fight to end)"]
+	end
+	local up = 0
+	for index = 1, MAX_PARTY_PETS do
+		local button = header:GetAttribute("child" .. index)
+		if button and button:IsVisible() then
+			up = up + 1
+		end
+	end
+	return ("%d %s"):format(up, ns.L["on screen"])
+end

@@ -9,7 +9,10 @@ ns.Defaults = Defaults
 local L = ns.L
 
 -- The frames, in the order they are listed everywhere.
-Defaults.KINDS = { "player", "target", "targettarget", "focus", "pet", "party", "raid" }
+Defaults.KINDS = { "player", "target", "targettarget", "focus", "pet", "party", "partypet", "raid" }
+
+-- The ones that are a group of frames, one for each member: placed by a corner, not the middle.
+Defaults.GROUPED = { party = true, partypet = true, raid = true }
 
 local LABELS = {
 	player = "Player",
@@ -18,6 +21,7 @@ local LABELS = {
 	focus = "Focus",
 	pet = "Pet",
 	party = "Party",
+	partypet = "Party pets",
 	raid = "Raid",
 }
 
@@ -117,6 +121,7 @@ Defaults.UNIT_SPEC = {
 	absorbs = Bool(),                 -- shields that soak up damage, drawn after the health as healing on its way is
 	marks = Bool(),                   -- raid mark, ready check, resurrection
 	combat = Bool(),                  -- in combat, and on the player's frame resting (part of "marks" up to 0.3.5)
+	restIcon = Choice("moon", "zzz"), -- the player's frame: resting shown by the addon's moon, or by the game's own rising Zs
 	leader = Bool(),                  -- the group leader's mark
 	role = Bool(),                    -- tank, healer or damage
 	pvp = Bool(),                     -- a flag on someone marked for fighting other players
@@ -159,7 +164,7 @@ Defaults.UNIT_SECTIONS = {
 		"name", "surname", "level", "levelBadge", "healthText", "powerText", "portrait", "mirror",
 	} },
 	{ key = "marks", keys = {
-		"marks", "combat", "leader", "role", "pvp", "elite", "quest", "happiness", "threat", "range", "highlight", "dispel",
+		"marks", "combat", "restIcon", "leader", "role", "pvp", "elite", "quest", "happiness", "threat", "range", "highlight", "dispel",
 	} },
 	{ key = "icons", keys = {
 		"buffs", "buffSide", "myBuffs", "debuffs", "debuffSide", "myDebuffs", "auraSize", "auraPerRow", "reminders", "reminderSide",
@@ -190,7 +195,7 @@ Defaults.UNITS = {
 		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "left",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above", reminders = true, reminderSide = "right",
 		castbar = true, castHeight = 20, castLocked = false, castTime = "both", threat = true, heals = true, marks = true, combat = true, totems = true,
-		leader = false, role = false, pvp = false,
+		restIcon = "moon", leader = false, role = false, pvp = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, calm = 1, hideInGroup = false,
 	},
 	target = {
@@ -231,6 +236,18 @@ Defaults.UNITS = {
 		leader = false, role = false, pvp = false,
 		growth = "down", spacing = 12, showPlayer = false, ownPlace = "first", showSolo = false, roleColor = false,
 		invert = false, fill = "right", mirror = true, myBuffs = false, absorbs = true, highlight = true, byRole = false,
+	},
+	-- The pets of the others in the party (the player's own has the pet frame above), as their
+	-- own small group since 0.3.12, drawn like that pet frame. Where it starts is beside the party
+	-- frames, wherever those stand (BesideParty below): the place here is where that comes to
+	-- for a party that starts as this file has it.
+	partypet = {
+		enabled = true, x = -311, y = 330, width = 124, height = 28, scale = 1, powerHeight = 4,
+		color = "reaction", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
+		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below",
+		threat = true, range = true, heals = true, marks = false, combat = false,
+		growth = "down", spacing = 6,
+		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, highlight = true,
 	},
 	raid = {
 		enabled = false, x = -640, y = 250, width = 82, height = 40, scale = 1, powerHeight = 3,
@@ -448,12 +465,17 @@ function Defaults.Sanitize(profile)
 			units[kind] = nil
 		end
 	end
+	-- Settings from before there were frames for the party's pets (0.3.12) have none for them.
+	local petsAreNew = type(units.partypet) ~= "table"
 	for kind, defaults in pairs(Defaults.UNITS) do
 		if type(units[kind]) ~= "table" then
 			units[kind] = {}
 		end
 		Inherit(units[kind])
 		Conform(units[kind], defaults, Defaults.UNIT_SPEC)
+	end
+	if petsAreNew then
+		Defaults.BesideParty(units)
 	end
 	return profile
 end
@@ -474,9 +496,46 @@ local SIDE_MARGIN = 12
 -- How far from the middle of the screen a frame's sides are, at this place. A single frame is
 -- placed by its middle, a group by its top left corner.
 local function Sides(kind, cfg, x)
-	local grouped = kind == "party" or kind == "raid"
-	local left = grouped and x or x - cfg.width * cfg.scale / 2
+	local left = Defaults.GROUPED[kind] and x or x - cfg.width * cfg.scale / 2
 	return left, left + cfg.width * cfg.scale
+end
+
+-- Pulls a frame that would start off the side of the screen back in.
+local function PullIn(kind, cfg)
+	local half = UIParent:GetWidth() / 2
+	local left, right = Sides(kind, cfg, cfg.x)
+	if left < -half + SIDE_MARGIN then
+		cfg.x = math.floor(cfg.x + (-half + SIDE_MARGIN - left) + 0.5)
+	elseif right > half - SIDE_MARGIN then
+		cfg.x = math.floor(cfg.x - (right - (half - SIDE_MARGIN)) + 0.5)
+	end
+end
+
+-- Where the party's pets start: beside the party frames, wherever those stand. A party whose
+-- members stand under one another has the pets at its right, past whatever a member has standing
+-- out at that end (a row of icons), the first pet level with the first member; at its left
+-- instead, where the right would be off the screen. One whose members stand side by side has
+-- them underneath, past the icons and the cast bar there. They run the way the party runs. Like
+-- every starting place this is for settings that have none yet: new ones, a reset, and those
+-- that were saved before there were frames for the pets.
+local PETS_APART = 10
+function Defaults.BesideParty(units)
+	local party, pets = units.party, units.partypet
+	local room = ns.Elements.Auras.Room(party)
+	pets.growth = party.growth
+	if party.growth == "down" or party.growth == "up" then
+		pets.x = math.floor(party.x + (party.width + room.right + PETS_APART) * party.scale + 0.5)
+		pets.y = party.y
+		local _, right = Sides("partypet", pets, pets.x)
+		if right > UIParent:GetWidth() / 2 - SIDE_MARGIN then
+			pets.x = math.floor(party.x - (room.left + PETS_APART) * party.scale - pets.width * pets.scale + 0.5)
+		end
+	else
+		local under = party.height + room.below + (party.castbar and party.castHeight + 3 or 0) + PETS_APART
+		pets.x = party.x
+		pets.y = math.floor(party.y - under * party.scale + 0.5)
+	end
+	PullIn("partypet", pets)
 end
 
 -- Whether the wide arrangement fits this screen: every frame that starts switched on, whole and
@@ -496,23 +555,18 @@ local function WideFits(units)
 end
 
 local function FitToScreen(profile, only)
-	local half = UIParent:GetWidth() / 2
 	local wide = WideFits(profile.units)
 	for kind, cfg in pairs(profile.units) do
-		if not only or kind == only then
+		-- The party's pets have no place of their own in either arrangement: they go by the party.
+		if kind ~= "partypet" and (not only or kind == only) then
 			if wide then
 				cfg.x, cfg.y = WIDE_PLACES[kind].x, WIDE_PLACES[kind].y
 			end
-			-- A single frame is placed by its middle, a group by its top left corner.
-			local grouped = kind == "party" or kind == "raid"
-			local left = grouped and cfg.x or cfg.x - cfg.width * cfg.scale / 2
-			local right = left + cfg.width * cfg.scale
-			if left < -half + SIDE_MARGIN then
-				cfg.x = math.floor(cfg.x + (-half + SIDE_MARGIN - left) + 0.5)
-			elseif right > half - SIDE_MARGIN then
-				cfg.x = math.floor(cfg.x - (right - (half - SIDE_MARGIN)) + 0.5)
-			end
+			PullIn(kind, cfg)
 		end
+	end
+	if not only or only == "partypet" then
+		Defaults.BesideParty(profile.units)
 	end
 	return profile
 end

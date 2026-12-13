@@ -118,6 +118,17 @@ Style.HEAL = { 0.45, 0.92, 0.55, 0.55 } -- healing on its way, drawn past the en
 Style.ABSORB = { 0.66, 0.84, 1.00, 0.72 } -- a shield that soaks up damage, drawn after the health as healing on its way is
 Style.POINT = { 0.96, 0.78, 0.25 }      -- a combo point
 Style.LEVEL = { 1.00, 0.84, 0.38 }      -- the level of someone who cannot be fought: the gold the game writes levels in
+-- The level of someone who can be fought, by how hard a fight it would be (Texts.lua asks the
+-- game which): the game's own five tones for that, the bright ones it keeps for lit-up text,
+-- which are read on a bar of any color. Up to 0.3.11 the level was written in its plain tones
+-- paled halfway to white; players found the red faded and the green dull.
+Style.DIFFICULTY = {
+	trivial = { 0.70, 0.70, 0.70 }, -- not worth the fight
+	easy = { 0.43, 0.93, 0.43 },
+	fair = { 1.00, 1.00, 0.10 },    -- an even fight
+	hard = { 1.00, 0.75, 0.44 },
+	deadly = { 1.00, 0.40, 0.40 },
+}
 
 -- The time left on an icon is written by the game, in one of its own fonts: small figures of even
 -- width with an outline, the one its own aura icons use.

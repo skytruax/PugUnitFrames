@@ -37,6 +37,7 @@ local SETTING_LABELS = {
 	threat = "Outline when attacked", range = "Fade when out of range", heals = "Healing on its way",
 	absorbs = "Shields on the health bar",
 	marks = "Marks (raid icon, ready check)", combat = "Combat and resting mark", dispel = "Light up debuffs I can remove",
+	restIcon = "Resting icon",
 	leader = "Leader's mark", role = "Role mark (tank, healer, damage)", pvp = "PvP flag",
 	elite = "Dragon on elites and rares", quest = "Questie's icon on quest creatures",
 	happiness = "Pet's mood", highlight = "Outline the one I have targeted",
@@ -68,6 +69,7 @@ local CHOICE_LABELS = {
 	ownPlace = { first = "First", last = "Last" },
 	castTime = { none = "None", left = "Time left", both = "Left / total" },
 	reminderSide = { right = "Right", left = "Left" },
+	restIcon = { moon = "Moon", zzz = "The game's Zzz" },
 }
 
 -- Numbers that are a share of something are shown as a percentage.
@@ -347,9 +349,14 @@ end
 ---------------------------------------------------------------------------
 -- The frames page
 ---------------------------------------------------------------------------
-local frames = { kind = "player", section = Defaults.UNIT_SECTIONS[1].key, controls = {}, tabs = {}, sections = {} }
+local frames = { kind = "player", section = Defaults.UNIT_SECTIONS[1].key, controls = {}, tabs = {}, sections = {}, lowered = 0 }
 
+-- Where the rows of the page start: the frames, the parts of a frame's settings, the controls.
+-- The row of frames takes a second line where its names would run past the page (eight frames,
+-- and their names are longer in some languages); what is under it moves down by that much.
 local TABS_Y, SECTIONS_Y, CONTROLS_Y = -44, -74, -112
+local TAB_ROW = 26
+local PAGE_WIDTH = 16 + 2 * COLUMN - 10 -- as far across as the controls go
 
 local function SyncFrames()
 	if not frames.panel then
@@ -381,7 +388,7 @@ local function SyncFrames()
 	local perColumn = math.ceil(#shown / 2)
 	for index, control in ipairs(shown) do
 		local column, row = math.floor((index - 1) / perColumn), (index - 1) % perColumn
-		control:Place(16 + column * COLUMN, CONTROLS_Y - row * ROW)
+		control:Place(16 + column * COLUMN, CONTROLS_Y - frames.lowered - row * ROW)
 		control:Show()
 		control:Sync()
 	end
@@ -394,17 +401,22 @@ end
 local function BuildFrames(panel)
 	MakeHeading(panel, L["Frames"], 16, -16)
 	-- Which frame, then which part of its settings.
-	local x = 16
+	local x, lowered = 16, 0
 	for _, kind in ipairs(Defaults.KINDS) do
 		local label = Defaults.Label(kind)
-		local tab = MakeButton(panel, label, TabWidth(label), function()
+		local width = TabWidth(label)
+		if x > 16 and x + width > PAGE_WIDTH then
+			x, lowered = 16, lowered + TAB_ROW
+		end
+		local tab = MakeButton(panel, label, width, function()
 			frames.kind = kind
 			SyncFrames()
 		end)
-		tab:Place(x, TABS_Y)
-		x = x + tab:GetWidth() + 4
+		tab:Place(x, TABS_Y - lowered)
+		x = x + width + 4
 		frames.tabs[kind] = tab
 	end
+	frames.lowered = lowered
 	x = 16
 	for _, section in ipairs(Defaults.UNIT_SECTIONS) do
 		local label = L[SECTION_LABELS[section.key]]
@@ -412,7 +424,7 @@ local function BuildFrames(panel)
 			frames.section = section.key
 			SyncFrames()
 		end)
-		tab:Place(x, SECTIONS_Y)
+		tab:Place(x, SECTIONS_Y - lowered)
 		x = x + tab:GetWidth() + 4
 		frames.sections[section.key] = tab
 	end

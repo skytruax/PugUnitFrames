@@ -93,7 +93,10 @@ CAST = (0.93, 0.74, 0.28)
 # interrupted and one that cannot, as Style.CAST_OPEN and Style.CAST_SHUT have them.
 CAST_OPEN = (0.30, 0.72, 0.36)
 CAST_SHUT = (0.78, 0.22, 0.22)
-EASY = (185, 185, 185, 255)  # the level of a creature far below the player: the game's grey, lifted as Texts.lua lifts it
+# The level of a creature far below the player: Style.DIFFICULTY.trivial. (The pictures in the
+# repository were drawn with the 185 of before 0.3.12, six steps lighter: nobody could tell, so
+# they were not drawn again for it.)
+EASY = (179, 179, 179, 255)
 HEAL = (0.45, 0.92, 0.55)
 THREAT = (0.90, 0.22, 0.18)
 THREAT_TEXT = (242, 108, 96, 255)

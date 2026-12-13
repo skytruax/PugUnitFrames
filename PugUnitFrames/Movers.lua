@@ -18,12 +18,14 @@ local EDGE = { 0.45, 0.95, 0.70, 0.90 }
 -- the point of it that the position is measured to, then x, y, width, height.
 local function Footprint(kind)
 	local cfg = ns.db.units[kind]
-	if kind ~= "party" and kind ~= "raid" then
+	if not Defaults.GROUPED[kind] then
 		return "CENTER", cfg.x, cfg.y, cfg.width * cfg.scale, cfg.height * cfg.scale
 	end
 	local members, columns, scale
 	if kind == "party" then
 		members, columns, scale = cfg.showPlayer and 5 or 4, 1, cfg.scale
+	elseif kind == "partypet" then
+		members, columns, scale = 4, 1, cfg.scale -- a pet for each of the four others
 	else
 		members, columns, scale = cfg.perColumn, math.ceil(40 / cfg.perColumn), ns.Group.RaidScale(cfg)
 	end

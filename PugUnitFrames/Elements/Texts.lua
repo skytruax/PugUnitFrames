@@ -310,11 +310,30 @@ end
 -- stands alone: the dragon says the rest.
 local CLASSIFICATION_SUFFIX = { elite = "+", rareelite = "R+", worldboss = "+", rare = "R" }
 
--- How far the game's difficulty colours are lifted towards white. As they come, the red of a
--- deadly fight is the red of the hostile bar it is written on, and the grey of an easy one is
--- lost on any bar. On the dark badge they need less: enough for that grey to be read.
-local LIFT = 0.45
-local BADGE_LIFT = 0.25
+-- How hard a fight the unit would be for the player, as one of the names Style.DIFFICULTY has a
+-- tone for. The game says it itself, to the question its own target frame asks. Up to 0.3.11 the
+-- addon asked for a color by the unit's level instead, and on this client that goes by a rule
+-- which is not the world's: a player of level 45 reported creatures of level 41 and 42 shown as
+-- an even fight, and lower ones as not worth fighting, where the game counts them all as easy.
+-- The answer carries no sealing in the game's documentation, like the level itself.
+local function Difficulty(unit, known)
+	if not known then
+		return "deadly" -- "??": too far above the player for the game to tell its level
+	end
+	local kinds = Enum.RelativeContentDifficulty
+	local answer = C_PlayerInfo.GetContentDifficultyCreatureForPlayer(unit)
+	if answer == kinds.Trivial then
+		return "trivial"
+	elseif answer == kinds.Easy then
+		return "easy"
+	elseif answer == kinds.Difficult then
+		return "hard"
+	elseif answer == kinds.Impossible then
+		return "deadly"
+	end
+	-- An even fight. The game's own frame shows this too for an answer it has no color for.
+	return "fair"
+end
 
 -- Writes the level and colours it, and the rim of its badge with it; `ranked` says that the
 -- dragon is shown beside it. Returns how many characters the level takes, which is what the
@@ -323,15 +342,14 @@ local function ShowLevel(frame, unit, ranked)
 	local texts = frame.texts
 	local text = texts.level
 	local level = UnitLevel(unit)
+	local known = (level and level > 0) or false
 	local suffix = (texts.badged and ranked) and "" or (CLASSIFICATION_SUFFIX[UnitClassification(unit)] or "")
-	local label = (level and level > 0 and tostring(level) or "??") .. suffix
+	local label = (known and tostring(level) or "??") .. suffix
 	text:SetText(label)
 	local r, g, b
 	if UnitCanAttack("player", unit) then
-		-- The game's own colour for how hard a fight it would be.
-		local color = GetCreatureDifficultyColor(level and level > 0 and level or 999)
-		local lift = texts.badged and BADGE_LIFT or LIFT
-		r, g, b = color.r + (1 - color.r) * lift, color.g + (1 - color.g) * lift, color.b + (1 - color.b) * lift
+		local tone = Style.DIFFICULTY[Difficulty(unit, known)]
+		r, g, b = tone[1], tone[2], tone[3]
 	elseif texts.badged then
 		-- Someone who cannot be fought: the gold the game writes levels in.
 		r, g, b = Style.LEVEL[1], Style.LEVEL[2], Style.LEVEL[3]
