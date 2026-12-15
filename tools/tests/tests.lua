@@ -211,7 +211,7 @@ end
 Test("login builds a secure unit button for each single unit", function()
 	local ns = Login()
 	True(ns.IsBuilt(), "built")
-	for _, kind in ipairs({ "player", "target", "targettarget", "focus", "pet" }) do
+	for _, kind in ipairs({ "player", "target", "targettarget", "focus", "focustarget", "pet" }) do
 		local frame = _G["PugUnitFrames_" .. kind]
 		True(frame, kind .. " frame")
 		True(frame:IsProtected(), kind .. " is protected")
@@ -2167,7 +2167,7 @@ Test("on a screen of the game's own scale the frames start close together, none 
 	local units = ns.db.units
 	Equal(-290, units.player.x)
 	Equal(-210, units.player.y)
-	local kinds = { "player", "target", "targettarget", "focus", "pet" }
+	local kinds = { "player", "target", "targettarget", "focus", "focustarget", "pet" }
 	for index, kind in ipairs(kinds) do
 		local left, bottom, right, top = Plate(units[kind])
 		True(left >= -682.5 + 12 and right <= 682.5 - 12, kind .. " is on the screen")
@@ -2466,6 +2466,7 @@ Test("the game's language decides the words", function()
 	local ns = Login()
 	Equal("Fenster sperren", ns.L["Lock frames"])
 	Equal("Ziel des Ziels", ns.Defaults.Label("targettarget"))
+	Equal("Ziel des Fokus", ns.Defaults.Label("focustarget"))
 	Equal("no such text", ns.L["no such text"], "a text without a translation is shown as it is")
 	ns.Options.Open()
 	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
@@ -3941,6 +3942,20 @@ Test("switched on, the badge holds an elite's dragon and the number stands alone
 	Target(Friend(5, { inGroup = false }))
 	Near(ns.Style.LEVEL[1], texts.level.textColor[1], "a player's level is in gold, as nobody is to be fought")
 
+	-- A rare has the silver dragon and its number alone. One that is elite as well keeps its "+",
+	-- which a silver dragon does not say, and its badge is wider by that much.
+	Target(HOGGER)
+	M.units.target.classification = "rare"
+	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
+	Equal("nameplates-icon-elite-silver", texts.rank.atlas)
+	Equal("11", texts.level.text, "a rare: the dragon says it")
+	Equal(withDragon, badge.width, "as wide as an elite's")
+	M.units.target.classification = "rareelite"
+	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
+	Equal("nameplates-icon-elite-silver", texts.rank.atlas)
+	Equal("11+", texts.level.text, "a rare elite: silver, and the mark of an elite")
+	True(badge.width > withDragon, "in a wider badge")
+
 	Target(HOGGER)
 	ns.db.units.target.elite = false
 	ns.Refresh()
@@ -4123,12 +4138,17 @@ Test("an elite or a rare creature has the game's dragon beside its level", funct
 	Equal(texts.rank, texts.level.anchors[1][2], "and the level stands after it")
 	Equal("11+", texts.level.text, "which says it as well")
 
+	-- A rare creature has the silver dragon, elite or not: that is how the game's own target
+	-- frame shows one here. (Up to 0.3.12 a rare that is not elite had a star.)
 	M.units.target.classification = "rare"
 	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
-	Equal("UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Star", texts.rank.atlas, "a star for a rare creature that is not elite")
+	True(texts.rank:IsShown(), "a rare")
+	Equal("nameplates-icon-elite-silver", texts.rank.atlas, "the silver dragon for a rare creature")
+	Equal("11R", texts.level.text, "and the level says it is not elite")
 	M.units.target.classification = "rareelite"
 	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
-	Equal("nameplates-icon-elite-silver", texts.rank.atlas, "a silver dragon for a rare elite")
+	Equal("nameplates-icon-elite-silver", texts.rank.atlas, "the same dragon for a rare elite")
+	Equal("11R+", texts.level.text, "which its level tells apart")
 	M.units.target.classification = "worldboss"
 	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
 	Equal("nameplates-icon-elite-gold", texts.rank.atlas, "gold for a boss")
@@ -4941,7 +4961,7 @@ Test("the reminders are a setting of the player's frame: on from the start, also
 	Equal(true, cfg.reminders, "settings from before this version get it switched on")
 	Equal(250, cfg.width, "and keep what they had")
 	Equal(2, #Reminders(frame))
-	for _, kind in ipairs({ "target", "targettarget", "focus", "pet", "party", "raid" }) do
+	for _, kind in ipairs({ "target", "targettarget", "focus", "focustarget", "pet", "party", "partypet", "raid" }) do
 		Equal(nil, ns.db.units[kind].reminders, kind .. " has no such setting")
 	end
 
@@ -5097,7 +5117,7 @@ Test("the reminders stand at the plate's right end or at its left, as the player
 	Equal("TOPLEFT", holder.anchors[1][1], "and back at the right end")
 	Equal(4 + step - 2 + 4, right.anchors[1][4])
 	Equal(-4, left.anchors[1][4])
-	for _, kind in ipairs({ "target", "targettarget", "focus", "pet", "party", "raid" }) do
+	for _, kind in ipairs({ "target", "targettarget", "focus", "focustarget", "pet", "party", "partypet", "raid" }) do
 		Equal(nil, ns.db.units[kind].reminderSide, kind .. " has no such setting")
 	end
 	Equal(0, #ns.GetProblems())
@@ -5809,9 +5829,15 @@ Test("the options have a page for the party's pets, and the row of frames wraps 
 	local tab = page.tabs.partypet
 	True(tab, "a tab of its own")
 	Equal("Party pets", tab:GetText())
-	Equal(-44, tab.anchors[1][5], "in English the eight fit on one line")
-	Equal(-44, page.tabs.raid.anchors[1][5])
-	Equal(0, page.lowered)
+	-- Nine frames since 0.3.13 (the focus's target): in English too the row takes a second line.
+	Equal(-44, page.tabs.party.anchors[1][5], "the party's tab ends the first line")
+	Equal(-70, tab.anchors[1][5], "and this one starts a second")
+	Equal(16, tab.anchors[1][4], "at the left")
+	Equal(-70, page.tabs.raid.anchors[1][5])
+	Equal(26, page.lowered)
+	for kind, other in pairs(page.tabs) do
+		True(other.anchors[1][4] + other:GetWidth() <= 666, kind .. " ends on the page")
+	end
 	tab:Click()
 	Equal("partypet", page.kind)
 	True(page.controls.enabled:IsShown())
@@ -5831,9 +5857,10 @@ Test("in a language with longer names the row of frames takes a second line and 
 	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
 	local page = ns.Options.pages.frames
 	Equal("Gruppenbegleiter", page.tabs.partypet:GetText())
-	Equal(-44, page.tabs.partypet.anchors[1][5], "still on the first line")
-	Equal(-70, page.tabs.raid.anchors[1][5], "the last one starts a second line")
-	Equal(16, page.tabs.raid.anchors[1][4], "at the left")
+	Equal(-44, page.tabs.party.anchors[1][5], "the party's tab is still on the first line")
+	Equal(-70, page.tabs.partypet.anchors[1][5], "the next one starts a second line")
+	Equal(16, page.tabs.partypet.anchors[1][4], "at the left")
+	Equal(-70, page.tabs.raid.anchors[1][5], "and the last follows it there")
 	Equal(26, page.lowered)
 	Equal(-100, page.sections.frame.anchors[1][5], "the parts of a frame's settings under it")
 	Equal(-138, page.controls.enabled.anchors[1][5], "and the controls under those")
@@ -5861,3 +5888,281 @@ for _, language in ipairs({ "esES", "frFR" }) do
 		Equal(0, #ns.GetProblems())
 	end)
 end
+
+---------------------------------------------------------------------------
+-- The focus's target
+---------------------------------------------------------------------------
+-- Makes someone the focus (or nobody), as the game would: the frames are told.
+local function Focus(fields)
+	M.SetUnit("focus", fields)
+	M.Fire("PLAYER_FOCUS_CHANGED")
+	M.UpdateUnitWatch()
+end
+
+-- The focus picks a target (or drops it): the game says that the focus's target changed.
+local function FocusTargets(fields)
+	M.SetUnit("focustarget", fields)
+	M.Fire("UNIT_TARGET", "focus")
+	M.UpdateUnitWatch()
+end
+
+Test("the focus's target has a frame of its own, set up like the target's target's", function()
+	local ns = Login()
+	local frame = PugUnitFrames_focustarget
+	True(frame, "the frame")
+	True(frame:IsProtected(), "one of the game's secure unit buttons")
+	Equal("focustarget", frame:GetAttribute("unit"))
+	Equal("target", frame:GetAttribute("type1"), "a click targets")
+	Equal("togglemenu", frame:GetAttribute("*type2"), "a right click opens the menu")
+	True(ClickCastFrames[frame], "offered to click-casting addons")
+	Equal(frame, ns.Units.Get("focustarget"))
+	False(frame:IsShown(), "no focus, no frame")
+
+	Focus(HOGGER)
+	True(PugUnitFrames_focus:IsShown())
+	False(frame:IsShown(), "a focus with nobody targeted: still none")
+	FocusTargets(Friend(1, { name = "Thryn", surname = "Ironbeard", health = 900, healthMax = 1000 }))
+	True(frame:IsShown(), "up with the focus's target")
+	Equal(900, Value(frame.health.value))
+	Equal("Thryn Ironbeard", frame.texts.name.text)
+	FocusTargets(nil)
+	False(frame:IsShown(), "and away with it")
+
+	-- It starts as the target's target frame starts, its place aside.
+	local own, model = ns.Defaults.UNITS.focustarget, ns.Defaults.UNITS.targettarget
+	True(own.enabled, "switched on from the start")
+	for key, value in pairs(model) do
+		if key ~= "x" and key ~= "y" then
+			Equal(value, own[key], key)
+		end
+	end
+	for key in pairs(own) do
+		True(model[key] ~= nil, key .. " is a setting of the target's target too")
+	end
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.blocked)
+end)
+
+Test("the focus's target, which sends no events, is looked at again a few times a second, and at once when the focus picks another", function()
+	local ns = Login()
+	Focus(HOGGER)
+	FocusTargets(Friend(1, { health = 900, healthMax = 1000 }))
+	local frame = PugUnitFrames_focustarget
+	True(frame:IsShown())
+	Equal(900, Value(frame.health.value))
+	M.units.focustarget.health = 400
+	M.Advance(0.1)
+	Equal(900, Value(frame.health.value), "not yet")
+	M.Advance(0.2)
+	Equal(400, Value(frame.health.value), "now")
+
+	-- The focus picks someone else: the game says so and the frame is drawn again there and then.
+	M.SetUnit("focustarget", Friend(2, { health = 123, healthMax = 1000 }))
+	M.Fire("UNIT_TARGET", "focus")
+	Equal(123, Value(frame.health.value), "without waiting for the next look")
+	-- Another focus altogether, who has someone else again.
+	M.SetUnit("focus", Friend(3))
+	M.SetUnit("focustarget", Friend(4, { health = 77, healthMax = 1000 }))
+	M.Fire("PLAYER_FOCUS_CHANGED")
+	Equal(77, Value(frame.health.value))
+
+	-- The target's target is drawn again at the target's change of mind, as it always was.
+	Target(HOGGER)
+	M.SetUnit("targettarget", Friend(5, { health = 55, healthMax = 1000 }))
+	M.UpdateUnitWatch()
+	M.units.targettarget.health = 44
+	M.Fire("UNIT_TARGET", "target")
+	Equal(44, Value(PugUnitFrames_targettarget.health.value))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the focus's target starts beside the focus frame, at the side away from the middle, the lower edges level", function()
+	UIParent.width, UIParent.height = 1365, 768
+	PugUnitFramesDB = {}
+	local ns = Login()
+	local focus, cfg = ns.db.units.focus, ns.db.units.focustarget
+	True(cfg.enabled, "there from the start")
+	Equal(-460, cfg.x)
+	Equal(-137, cfg.y)
+	Equal(math.floor(focus.x - focus.width * focus.scale / 2 - 10 - cfg.width / 2 + 0.5), cfg.x, "ten short of the focus's left end")
+	Equal(math.floor(focus.y - focus.height * focus.scale / 2 + cfg.height / 2 + 0.5), cfg.y, "the two lower edges level")
+	Equal(ns.Defaults.UNITS.focustarget.x, cfg.x, "which is the place the starting settings name")
+	Equal(ns.Defaults.UNITS.focustarget.y, cfg.y)
+	local frame = PugUnitFrames_focustarget
+	Equal("CENTER", frame.anchors[1][1], "the frame is built there")
+	Near(cfg.x, frame.anchors[1][4])
+	Near(cfg.y, frame.anchors[1][5])
+	Equal(140, frame:GetWidth())
+	Equal(28, frame:GetHeight())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("settings saved before there was a frame for the focus's target get it beside their own focus frame", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = {
+		focus = { x = 300, y = 100, scale = 1, debuffs = 0, castbar = false },
+	} } } }
+	local ns = Login()
+	local focus, cfg = ns.db.units.focus, ns.db.units.focustarget
+	True(cfg.enabled, "switched on for them too")
+	Equal(300 + focus.width / 2 + 10 + cfg.width / 2, cfg.x, "a focus in the right half of the screen has it at its right")
+	Equal(100 - focus.height / 2 + cfg.height / 2, cfg.y)
+	Equal(300, focus.x, "the focus is where that player put it")
+	Equal(3, PugUnitFramesDB.schema, "the saved settings are laid out as before")
+	Near(cfg.x, PugUnitFrames_focustarget.anchors[1][4], "and the frame is built there")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("where that side is off the screen or taken the focus's target starts under the focus, then over it, then at its other side", function()
+	-- A focus of 200 by 40 in the left half: its left end at -400, the lower edge at -20. The
+	-- party's frames, which start as a column down the left of the screen, are out of the way.
+	local function Units(more)
+		local units = {
+			focus = { x = -300, y = 0, scale = 1, debuffs = 0, castbar = true, castHeight = 12 },
+			party = { enabled = false }, partypet = { enabled = false },
+		}
+		for kind, cfg in pairs(more) do
+			units[kind] = cfg
+		end
+		return { units = units }
+	end
+	local atOuter = { x = -460, y = -6 }       -- a pet frame on the place at the focus's left
+	local under = { x = -330, y = -70, scale = 1 } -- the player's frame on the place under it
+	local over = { x = -330, y = 60, scale = 1, buffs = 0, debuffs = 0, castbar = false } -- the target's on the one over it
+	local atInner = { x = -120, y = -6 }       -- the target's target on the place at its right
+	PugUnitFramesDB = { schema = 3, profiles = {
+		Default = Units({}),
+		Edge = Units({ focus = { x = -680, y = 0, scale = 1, debuffs = 0, castbar = false } }),
+		Column = { units = { focus = { x = -300, y = 0, scale = 1, debuffs = 0, castbar = false } } },
+		Taken = Units({ pet = atOuter }),
+		Both = Units({ pet = atOuter, player = under }),
+		Three = Units({ pet = atOuter, player = under, target = over }),
+		Full = Units({ pet = atOuter, player = under, target = over, targettarget = atInner }),
+		Off = Units({ pet = { x = -460, y = -6, enabled = false } }),
+	} }
+	local ns = Login()
+	local function Place(name)
+		local cfg = PugUnitFramesDB.profiles[name].units.focustarget
+		return cfg.x .. ", " .. cfg.y
+	end
+	Equal("-480, -6", Place("Default"), "at the focus's left, ten from its end, lower edges level")
+	Equal("-710, -44", Place("Edge"), "a focus near the screen's left edge: under it, from its outer end")
+	True(-680 - 100 - 10 - 140 < -UIParent:GetWidth() / 2 + 12, "(the left would have been off the screen)")
+	Equal("-330, -59", Place("Taken"), "a frame stands at its left: under it, past its cast bar")
+	Equal("-330, 44", Place("Both"), "that taken too: over it")
+	Equal("-120, -6", Place("Three"), "and that: at its other side, towards the middle of the screen")
+	Equal("-480, -6", Place("Full"), "nowhere free: the first place, which the player then moves")
+	Equal("-480, -6", Place("Off"), "a frame that is switched off is in nobody's way")
+	-- A group counts by the room a full one takes: the party's column, where it starts.
+	local party = PugUnitFramesDB.profiles.Column.units.party
+	True(party.enabled and party.x < -480 and party.x + party.width * party.scale > -480, "(the party's column runs through the place at the left)")
+	Equal("-330, -44", Place("Column"), "so with the party there the frame starts under the focus")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a focus's target a player has placed stays where it was put, and a reset puts it beside the focus again", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = {
+		focus = { x = 300, y = 100, scale = 1, debuffs = 0, castbar = false },
+		focustarget = { x = 7, y = 9, width = 150 },
+	} } } }
+	local ns = Login()
+	local cfg = ns.db.units.focustarget
+	Equal(7, cfg.x)
+	Equal(9, cfg.y)
+	Equal(150, cfg.width, "nor is anything else of it touched")
+	SlashCmdList.PUGUNITFRAMES("reset focustarget")
+	True(Printed("Target of focus"), "the reset says which frame")
+	cfg = ns.db.units.focustarget
+	Equal(140, cfg.width)
+	Equal(300 + 100 + 10 + 70, cfg.x, "beside the focus, where it stands now")
+	Equal(100 - 20 + 14, cfg.y)
+	Equal(300, ns.db.units.focus.x, "the focus is left where it was")
+	-- The focus reset by itself leaves its target's frame alone.
+	cfg.x, cfg.y = 7, 9
+	SlashCmdList.PUGUNITFRAMES("reset focus")
+	Equal(7, ns.db.units.focustarget.x)
+	Equal(9, ns.db.units.focustarget.y)
+
+	-- Everything reset on a wide screen. The focus goes to the far left there, with the pet under
+	-- it: its target's frame starts over it, past its icons.
+	UIParent.width = 2134
+	SlashCmdList.PUGUNITFRAMES("reset all")
+	local units = ns.db.units
+	local focus = units.focus
+	cfg = units.focustarget
+	Equal(-841, focus.x)
+	local room = ns.Elements.Auras.Room(focus)
+	True(room.above > 0, "the focus starts with its debuffs above it")
+	local focusLeft, focusTop = focus.x - focus.width * focus.scale / 2, focus.y + focus.height * focus.scale / 2
+	Equal(math.floor(focusLeft + cfg.width / 2 + 0.5), cfg.x, "from the focus's outer end")
+	Equal(math.floor(focusTop + room.above * focus.scale + 10 + cfg.height / 2 + 0.5), cfg.y, "ten over its row of icons")
+	True(focusLeft - 10 - cfg.width < -1067 + 12, "(its left is off the screen)")
+	local _, _, _, petTop = Plate(units.pet)
+	True(petTop > focus.y - focus.height * focus.scale / 2 - (focus.castHeight + 3) * focus.scale - 10 - cfg.height, "(and under it the pet's)")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the focus's target has a handle to move it by, a page of its own in the options and a line in /pug status", function()
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_focustarget, ns.db.units.focustarget
+	local placed = ("%d, %d"):format(cfg.x, cfg.y)
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Target of focus: at " .. placed .. ", not on screen."), "nobody is the focus")
+	Focus(HOGGER)
+	FocusTargets(Friend(1))
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Target of focus: at " .. placed .. ", on screen."), "up, and said to be")
+
+	ns.Movers.SetLocked(false)
+	local handle = Handle("focustarget")
+	True(handle and handle:IsShown(), "a handle")
+	Equal(cfg.width, handle:GetWidth())
+	Equal(cfg.height, handle:GetHeight())
+	handle:GetScript("OnDragStart")(handle)
+	handle.dropped = { "CENTER", UIParent, "CENTER", -40, 120 }
+	handle:GetScript("OnDragStop")(handle)
+	handle.dropped = nil
+	Equal(-40, cfg.x)
+	Equal(120, cfg.y)
+	Equal(-40, frame.anchors[1][4], "the frame went there")
+	ns.Movers.SetLocked(true)
+
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	local tab = page.tabs.focustarget
+	True(tab, "a tab of its own")
+	Equal("Target of focus", tab:GetText())
+	Equal(page.tabs.focus.anchors[1][4] + page.tabs.focus:GetWidth() + 4, tab.anchors[1][4], "next to the focus's")
+	tab:Click()
+	Equal("focustarget", page.kind)
+	True(page.controls.enabled:IsShown())
+	True(page.controls.width:IsShown())
+	False(page.controls.castbar:IsShown(), "it has what the target's target has: no cast bar")
+	page.controls.enabled:SetChecked(false)
+	page.controls.enabled:Click()
+	False(cfg.enabled, "switched off from the page")
+	False(frame:IsShown(), "and gone, focus or no focus")
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Target of focus: frame switched off."))
+	Equal(nil, Handle("focustarget") and Handle("focustarget"):IsShown() or nil, "no handle for a frame that is off")
+	page.controls.enabled:SetChecked(true)
+	page.controls.enabled:Click()
+	True(frame:IsShown(), "and back")
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.blocked)
+end)
+
+Test("on a screen with no room for it anywhere beside the focus, the focus's target starts pulled inside the screen", function()
+	UIParent.width = 240 -- 120 either side of the middle: a frame 140 wide fits in the middle only
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = {
+		focus = { x = -20, y = 0, scale = 1, debuffs = 0, castbar = false },
+		party = { enabled = false }, partypet = { enabled = false },
+	} } } }
+	local ns = Login()
+	local cfg = ns.db.units.focustarget
+	-- The place at the focus's left, moved right until its left edge is twelve in from the screen's.
+	Equal(-120 + 12 + cfg.width / 2, cfg.x)
+	Equal(0 - 20 + cfg.height / 2, cfg.y, "level with the focus's lower edge, as there")
+	Equal(0, #ns.GetProblems())
+end)

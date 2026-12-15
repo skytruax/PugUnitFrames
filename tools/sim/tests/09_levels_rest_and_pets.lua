@@ -193,8 +193,11 @@ test("the options have a page for the party's pets and a choice of resting icon"
 	assertNotNil(tab)
 	assertEquals("Party pets", tab:GetText())
 	assertTrue(tab:IsVisible())
-	assertAlmostEquals(page.tabs.party:GetTop(), tab:GetTop(), 0.01, "on the one line in English")
-	assertTrue(page.tabs.raid:GetRight() <= page.panel:GetRight(), "and the last tab ends on the page")
+	-- Nine frames since 0.3.13: the row takes a second line in English too, and this tab starts it.
+	assertAlmostEquals(page.tabs.party:GetTop() - 26, tab:GetTop(), 0.01, "on the second line")
+	assertAlmostEquals(page.tabs.player:GetLeft(), tab:GetLeft(), 0.01, "at its start")
+	assertTrue(page.tabs.party:GetRight() <= page.panel:GetRight(), "the first line ends on the page")
+	assertTrue(page.tabs.raid:GetRight() <= page.panel:GetRight(), "and so does the second")
 	tab:Click()
 	Tick()
 	assertEquals("partypet", page.kind)

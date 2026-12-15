@@ -9,7 +9,7 @@ ns.Defaults = Defaults
 local L = ns.L
 
 -- The frames, in the order they are listed everywhere.
-Defaults.KINDS = { "player", "target", "targettarget", "focus", "pet", "party", "partypet", "raid" }
+Defaults.KINDS = { "player", "target", "targettarget", "focus", "focustarget", "pet", "party", "partypet", "raid" }
 
 -- The ones that are a group of frames, one for each member: placed by a corner, not the middle.
 Defaults.GROUPED = { party = true, partypet = true, raid = true }
@@ -19,6 +19,7 @@ local LABELS = {
 	target = "Target",
 	targettarget = "Target of target",
 	focus = "Focus",
+	focustarget = "Target of focus",
 	pet = "Pet",
 	party = "Party",
 	partypet = "Party pets",
@@ -219,6 +220,16 @@ Defaults.UNITS = {
 		buffs = 0, debuffs = 6, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "above",
 		castbar = true, castHeight = 12, castLocked = true, castTime = "both", marks = true, combat = true,
 		leader = false, role = false, pvp = false, elite = true, quest = true,
+		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
+	},
+	-- Whom the focus has targeted, since 0.3.13: the target's target frame over again, for the
+	-- focus. Where it starts is beside the focus frame, wherever that stands (BesideFocus below):
+	-- the place here is where that comes to for a focus that starts as this file has it.
+	focustarget = {
+		enabled = true, x = -460, y = -137, width = 140, height = 28, scale = 1, powerHeight = 4,
+		color = "class", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
+		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below",
+		marks = true, combat = true, leader = false, role = false, pvp = false, elite = true, quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	pet = {
@@ -465,8 +476,10 @@ function Defaults.Sanitize(profile)
 			units[kind] = nil
 		end
 	end
-	-- Settings from before there were frames for the party's pets (0.3.12) have none for them.
+	-- Settings from before there were frames for the party's pets (0.3.12) have none for them,
+	-- and those from before there was one for the focus's target (0.3.13) none for that.
 	local petsAreNew = type(units.partypet) ~= "table"
+	local focusTargetIsNew = type(units.focustarget) ~= "table"
 	for kind, defaults in pairs(Defaults.UNITS) do
 		if type(units[kind]) ~= "table" then
 			units[kind] = {}
@@ -476,6 +489,9 @@ function Defaults.Sanitize(profile)
 	end
 	if petsAreNew then
 		Defaults.BesideParty(units)
+	end
+	if focusTargetIsNew then
+		Defaults.BesideFocus(units)
 	end
 	return profile
 end
@@ -538,6 +554,85 @@ function Defaults.BesideParty(units)
 	PullIn("partypet", pets)
 end
 
+-- Where a frame stands and how much room it takes with what stands out from its plate (rows of
+-- icons, a cast bar), in screen units from the middle of the screen: left, right, bottom, top.
+-- For a group that is the room a full one takes.
+local function Reach(kind, cfg)
+	local point, x, y, width, height = ns.Movers.Footprint(kind, cfg)
+	local left = (point == "CENTER" and x - width / 2) or (point:find("LEFT") and x) or x - width
+	local top = (point == "CENTER" and y + height / 2) or (point:find("TOP") and y) or y + height
+	local right, bottom = left + width, top - height
+	if Defaults.GROUPED[kind] then
+		return left, right, bottom, top
+	end
+	local room, scale = ns.Elements.Auras.Room(cfg), cfg.scale
+	local under = room.below + (cfg.castbar and cfg.castHeight + 3 or 0)
+	return left - room.left * scale, right + room.right * scale, bottom - under * scale, top + room.above * scale
+end
+
+-- Where the focus's target starts: beside the focus frame, wherever that stands, as the target's
+-- target stands beside the target. The first of these places that is whole on the screen and
+-- clear of every other frame that is switched on: at the focus's side away from the middle of
+-- the screen, the lower edges level; under the focus, past its cast bar; over it, past its
+-- icons; at its side towards the middle of the screen, which is where the fight is and so comes
+-- last. (With none of them free it is the first that is on the screen, and with none on the
+-- screen the first, pulled in.) Like every starting place this is for settings that have none
+-- yet: new ones, a reset, and those that were saved before there was such a frame.
+local FOCUS_APART = 10
+function Defaults.BesideFocus(units)
+	local focus, cfg = units.focus, units.focustarget
+	local width, height = cfg.width * cfg.scale, cfg.height * cfg.scale
+	local left, right, bottom, top = Reach("focus", focus)
+	local plateLeft, plateRight = Sides("focus", focus, focus.x)
+	local plateBottom = focus.y - focus.height * focus.scale / 2
+	-- The side away from the middle of the screen, and the end of the focus frame that is there.
+	local outward = focus.x <= 0 and -1 or 1
+	local function Side(direction)
+		return direction < 0 and left - FOCUS_APART - width / 2 or right + FOCUS_APART + width / 2
+	end
+	local level = plateBottom + height / 2
+	local atEnd = outward < 0 and plateLeft + width / 2 or plateRight - width / 2
+	local places = {
+		{ Side(outward), level },
+		{ atEnd, bottom - FOCUS_APART - height / 2 },
+		{ atEnd, top + FOCUS_APART + height / 2 },
+		{ Side(-outward), level },
+	}
+
+	local halfWidth, halfHeight = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
+	local function OnScreen(x, y)
+		return x - width / 2 >= -halfWidth + SIDE_MARGIN and x + width / 2 <= halfWidth - SIDE_MARGIN
+			and y - height / 2 >= -halfHeight + SIDE_MARGIN and y + height / 2 <= halfHeight - SIDE_MARGIN
+	end
+	local function Clear(x, y)
+		for _, kind in ipairs(Defaults.KINDS) do
+			local other = units[kind]
+			if kind ~= "focustarget" and kind ~= "focus" and other.enabled then
+				local otherLeft, otherRight, otherBottom, otherTop = Reach(kind, other)
+				if x - width / 2 < otherRight and x + width / 2 > otherLeft
+					and y - height / 2 < otherTop and y + height / 2 > otherBottom then
+					return false
+				end
+			end
+		end
+		return true
+	end
+
+	local chosen, taken
+	for _, place in ipairs(places) do
+		if OnScreen(place[1], place[2]) then
+			if Clear(place[1], place[2]) then
+				chosen = place
+				break
+			end
+			taken = taken or place
+		end
+	end
+	chosen = chosen or taken or places[1]
+	cfg.x, cfg.y = math.floor(chosen[1] + 0.5), math.floor(chosen[2] + 0.5)
+	PullIn("focustarget", cfg)
+end
+
 -- Whether the wide arrangement fits this screen: every frame that starts switched on, whole and
 -- inside the margin. (One that starts switched off is pulled in like any other when it is used.)
 local function WideFits(units)
@@ -554,11 +649,15 @@ local function WideFits(units)
 	return true
 end
 
+-- The frames that start beside another one, wherever that one stands.
+local FOLLOWS = { partypet = true, focustarget = true }
+
 local function FitToScreen(profile, only)
 	local wide = WideFits(profile.units)
 	for kind, cfg in pairs(profile.units) do
-		-- The party's pets have no place of their own in either arrangement: they go by the party.
-		if kind ~= "partypet" and (not only or kind == only) then
+		-- The party's pets and the focus's target have no place of their own in either
+		-- arrangement: they go by the party and by the focus.
+		if not FOLLOWS[kind] and (not only or kind == only) then
 			if wide then
 				cfg.x, cfg.y = WIDE_PLACES[kind].x, WIDE_PLACES[kind].y
 			end
@@ -567,6 +666,10 @@ local function FitToScreen(profile, only)
 	end
 	if not only or only == "partypet" then
 		Defaults.BesideParty(profile.units)
+	end
+	-- After the pets, which are among the frames it keeps clear of.
+	if not only or only == "focustarget" then
+		Defaults.BesideFocus(profile.units)
 	end
 	return profile
 end

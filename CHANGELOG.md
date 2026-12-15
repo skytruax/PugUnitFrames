@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.13
+
+Changed:
+
+- **A rare creature has the silver dragon.** A rare creature that is not elite had a small star beside its level. It now has the game's silver dragon, the one a rare elite already had: on this game's own target frame every rare is silver and an elite is gold, and these frames now say the same. The "R" after a rare's level and the "R+" after a rare elite's stay, so the two can still be told apart.
+
+New:
+
+- **A frame for your focus's target.** "Target of focus" (Options > Frames) shows whom your focus has targeted, the way "Target of target" does for your target: the name, health and a thin power bar, a click to target and a right click for the menu. It starts switched on and stands beside your focus frame, wherever you have that: at the side away from the middle of the screen, or under or over the focus frame where that side is off the screen or another frame of yours stands there. Move it with `/pug unlock`, change it like any other frame, or switch it off with "Show this frame".
+
+Good to know:
+
+- The new frame is only there while you have a focus and the focus has a target. `/pug status` has a new line, "Target of focus", that says where the frame was put and whether it is on the screen: send that line if the frame does not come up.
+- If it starts somewhere that suits you badly, `/pug reset focustarget` puts it beside the focus frame again, where that stands now.
+- With the level on a badge (a setting that starts off), a rare has the silver dragon and its number, and a rare elite the silver dragon and a "+" after the number.
+- The options' row of frames has nine names now, and takes a second line in English too.
+
 ## v0.3.12
 
 Fixed, reported by a player:

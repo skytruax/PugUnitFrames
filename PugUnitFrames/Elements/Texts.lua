@@ -42,13 +42,16 @@ local AFTER_BADGE = 4 -- between the badge and what follows it on the line
 local BADGE_PAD = 4   -- inside the badge, left and right of what it holds
 local FIGURE = 0.64   -- how wide a figure of the level is, as a share of the letter size
 
--- The game's own pictures, the ones it puts on a nameplate: a gold dragon for an elite and for
--- a boss, a silver one for a rare elite, a star for a rare creature that is not elite.
+-- The game's own pictures, the two dragons it puts on a nameplate: the gold one for an elite and
+-- for a boss, the silver one for a rare creature, elite or not. That is how the game's own target
+-- frame tells them on this client (TargetFrameUtils.lua of its Camelot folder): gold for an
+-- elite, silver for every rare. Up to 0.3.12 a rare that is not elite had a star here, which is
+-- what the game's nameplates give it and its target frame never shows.
 local RANK_ART = {
 	elite = "nameplates-icon-elite-gold",
 	worldboss = "nameplates-icon-elite-gold",
 	rareelite = "nameplates-icon-elite-silver",
-	rare = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Star",
+	rare = "nameplates-icon-elite-silver",
 }
 
 function Texts.Wanted(cfg)
@@ -306,9 +309,11 @@ function Texts.Layout(frame, cfg, on)
 end
 
 -- "60", "62+" for an elite, "62R" for a rare one and "62R+" for one that is both, "??" for
--- something too far above the player to tell. In a badge that has the dragon in it the number
--- stands alone: the dragon says the rest.
+-- something too far above the player to tell. In a badge that has the dragon in it the dragon
+-- says the rest, gold for an elite and silver for a rare, and the number stands alone; only a
+-- rare that is elite as well keeps its "+", which a silver dragon does not say.
 local CLASSIFICATION_SUFFIX = { elite = "+", rareelite = "R+", worldboss = "+", rare = "R" }
+local SUFFIX_BESIDE_THE_DRAGON = { rareelite = "+" }
 
 -- How hard a fight the unit would be for the player, as one of the names Style.DIFFICULTY has a
 -- tone for. The game says it itself, to the question its own target frame asks. Up to 0.3.11 the
@@ -343,7 +348,8 @@ local function ShowLevel(frame, unit, ranked)
 	local text = texts.level
 	local level = UnitLevel(unit)
 	local known = (level and level > 0) or false
-	local suffix = (texts.badged and ranked) and "" or (CLASSIFICATION_SUFFIX[UnitClassification(unit)] or "")
+	local suffixes = (texts.badged and ranked) and SUFFIX_BESIDE_THE_DRAGON or CLASSIFICATION_SUFFIX
+	local suffix = suffixes[UnitClassification(unit)] or ""
 	local label = (known and tostring(level) or "??") .. suffix
 	text:SetText(label)
 	local r, g, b

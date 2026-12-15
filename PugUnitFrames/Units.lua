@@ -1,16 +1,19 @@
 local ADDON, ns = ...
 
--- The frames that each show one unit: the player, the target, the target's target, the focus
--- and the pet.
+-- The frames that each show one unit: the player, the target, the target's target, the focus,
+-- the focus's target and the pet.
 local Units = {}
 ns.Units = Units
 
 local Frame = ns.Frame
 
-local SINGLES = { "player", "target", "targettarget", "focus", "pet" }
+local SINGLES = { "player", "target", "targettarget", "focus", "focustarget", "pet" }
 local frames = {} -- [kind] = the frame
 
-local TARGET_OF_TARGET_POLL = 0.25 -- seconds; the game sends no events for a target's target
+-- The game sends no events for someone's target (a target's target, a focus's target): what
+-- such a frame shows is looked at again this often, in seconds, while the frame is up.
+local SOMEONES_TARGET_POLL = 0.25
+local SOMEONES_TARGET = { "targettarget", "focustarget" }
 
 function Units.Get(kind)
 	return frames[kind]
@@ -82,8 +85,22 @@ function Units.Spawn()
 		_G.ClickCastFrames[frame] = true
 		frames[kind] = frame
 	end
-	Frame.SetPolling(frames.targettarget, TARGET_OF_TARGET_POLL)
+	for _, kind in ipairs(SOMEONES_TARGET) do
+		Frame.SetPolling(frames[kind], SOMEONES_TARGET_POLL)
+	end
 	Units.ApplyLayout()
+end
+
+-- For /pug status: whether the focus's target has its frame, where that was put, and whether it
+-- is up right now (it is there only while there is a focus that has a target).
+function Units.FocusTargetStatus()
+	local cfg, frame = ns.db.units.focustarget, frames.focustarget
+	if not cfg.enabled then
+		return ns.L["frame switched off"]
+	elseif not frame then
+		return ns.L["not built yet (waiting for the fight to end)"]
+	end
+	return ns.L["at %d, %d"]:format(cfg.x, cfg.y) .. ", " .. (frame:IsVisible() and ns.L["on screen"] or ns.L["not on screen"])
 end
 
 ---------------------------------------------------------------------------
@@ -131,19 +148,24 @@ end)
 
 ns.On("PLAYER_FOCUS_CHANGED", function()
 	Redraw("focus")
+	Redraw("focustarget")
 end)
 
 ns.On("PLAYER_ENTERING_WORLD", function()
 	Frame.RefreshAll()
 end)
 
+-- The target or the focus picked someone else. (Which of the two it was is not looked at: what an
+-- event carries along can be sealed, and drawing a small frame again costs next to nothing.)
 local watcher = CreateFrame("Frame")
 watcher:RegisterUnitEvent("UNIT_PET", "player")
-watcher:RegisterUnitEvent("UNIT_TARGET", "target")
+watcher:RegisterUnitEvent("UNIT_TARGET", "target", "focus")
 watcher:SetScript("OnEvent", function(_, event)
 	if event == "UNIT_PET" then
 		ns.Try(Redraw, "pet")
 	else
-		ns.Try(Redraw, "targettarget")
+		for _, kind in ipairs(SOMEONES_TARGET) do
+			ns.Try(Redraw, kind)
+		end
 	end
 end)

@@ -298,6 +298,7 @@ local function Status()
 	ns.Print(L["Buff reminders"] .. ": " .. ns.Elements.Reminders.Status() .. ".")
 	ns.Print(L["Time on the cast bar"] .. ": " .. ns.Elements.CastBar.Status() .. ".")
 	ns.Print(L["Party pets"] .. ": " .. ns.Group.PetStatus() .. ".")
+	ns.Print(L["Target of focus"] .. ": " .. ns.Units.FocusTargetStatus() .. ".")
 	-- A shaman's totems, said apart: a failure in the asking is reported and the rest still printed.
 	local asked, totems = ns.Try(ns.Elements.Totems.Status)
 	if asked and totems then

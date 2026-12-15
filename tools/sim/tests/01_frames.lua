@@ -34,7 +34,7 @@ test("login built the frames without an error or a refused call", function()
 end)
 
 test("each single frame is a secure unit button for its unit", function()
-	for _, kind in ipairs({ "player", "target", "targettarget", "focus", "pet" }) do
+	for _, kind in ipairs({ "player", "target", "targettarget", "focus", "focustarget", "pet" }) do
 		local frame = _G["PugUnitFrames_" .. kind]
 		assertNotNil(frame)
 		local protected, explicit = frame:IsProtected()

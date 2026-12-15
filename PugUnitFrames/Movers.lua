@@ -15,9 +15,10 @@ local FILL = { 0.25, 0.70, 0.50, 0.35 }
 local EDGE = { 0.45, 0.95, 0.70, 0.90 }
 
 -- Where a frame is and how much room it takes, in screen units from the middle of the screen:
--- the point of it that the position is measured to, then x, y, width, height.
-local function Footprint(kind)
-	local cfg = ns.db.units[kind]
+-- the point of it that the position is measured to, then x, y, width, height. By the settings in
+-- use, or by the ones given (Defaults.lua asks about settings that are not in use yet).
+local function Footprint(kind, cfg)
+	cfg = cfg or ns.db.units[kind]
 	if not Defaults.GROUPED[kind] then
 		return "CENTER", cfg.x, cfg.y, cfg.width * cfg.scale, cfg.height * cfg.scale
 	end
