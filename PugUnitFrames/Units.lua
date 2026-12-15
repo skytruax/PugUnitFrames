@@ -14,6 +14,10 @@ local frames = {} -- [kind] = the frame
 -- such a frame shows is looked at again this often, in seconds, while the frame is up.
 local SOMEONES_TARGET_POLL = 0.25
 local SOMEONES_TARGET = { "targettarget", "focustarget" }
+-- These two start next to the end of the frame they belong to, which is where the game's dragon
+-- lies around a rare creature's face and reaches past the plate (Portrait.lua). They are made
+-- one level higher than the other frames, so that where the two meet the small frame is whole.
+local OVER_THE_OTHERS = 1
 
 function Units.Get(kind)
 	return frames[kind]
@@ -76,6 +80,9 @@ function Units.Spawn()
 	for _, kind in ipairs(SINGLES) do
 		local frame = CreateFrame("Button", "PugUnitFrames_" .. kind, UIParent, "SecureUnitButtonTemplate")
 		frame:SetFrameStrata("LOW")
+		if kind == "targettarget" or kind == "focustarget" then
+			frame:SetFrameLevel(frame:GetFrameLevel() + OVER_THE_OTHERS)
+		end
 		frame:SetAttribute("unit", kind)
 		for name, value in pairs(Frame.CLICKS) do
 			frame:SetAttribute(name, value)

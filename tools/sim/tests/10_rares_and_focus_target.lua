@@ -40,6 +40,9 @@ end
 
 test("a rare creature has the game's silver dragon before its level, elite or not", function()
 	local texts = PugUnitFrames_target.texts
+	-- The small dragon is the subject here. (The large one around the portrait, 0.3.14, is the
+	-- next test file's; the settings these files are written against have it switched off.)
+	assertEquals("never", ns.db.units.target.portraitDragon)
 	A_Admin.SetTarget("Hogger", 11, 1, true)
 	for classification, level in pairs({ rare = "11R", rareelite = "11R+" }) do
 		A_Admin.SetTargetType(classification, "Humanoid", 2)

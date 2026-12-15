@@ -42,6 +42,9 @@ test("a fresh install starts with the author's own settings, and its frames are 
 	assertFalse(units.party.roleColor, "tanks and healers in their own colours: a switch that starts off")
 	assertFalse(units.raid.roleColor)
 	assertFalse(db.hide.buffs, "the game's rows of buff icons stay unless asked")
+	for _, kind in ipairs({ "target", "targettarget", "focus", "focustarget" }) do
+		assertEquals("all", units[kind].portraitDragon, "the game's dragon around the portrait of an elite or a rare: " .. kind)
+	end
 	assertAlmostEquals(1.15, PugUnitFrames_player:GetScale(), 0.001)
 	assertAlmostEquals(units.player.width, PugUnitFrames_player:GetWidth(), 0.01)
 	local party = PugUnitFrames_party
@@ -59,9 +62,9 @@ end)
 -- start twelve in from the edge).
 local BENCH = {
 	player = { scale = 1, healthText = "both", castHeight = 16, powerHeight = 10, x = -290, y = -210 },
-	target = { scale = 1, healthText = "both", castHeight = 16, powerHeight = 10, buffs = 9, marks = true, x = 290, y = -210 },
+	target = { scale = 1, healthText = "both", castHeight = 16, powerHeight = 10, buffs = 9, marks = true, x = 290, y = -210, portraitDragon = "never" },
 	targettarget = { x = 398, y = -219 },
-	focus = { scale = 1, x = -306, y = -130 },
+	focus = { scale = 1, x = -306, y = -130, portraitDragon = "never" },
 	pet = { x = -406, y = -219 },
 	party = { scale = 1, castbar = false, castHeight = 10, healthText = "short", level = false, mirror = false, x = -468, y = 160 },
 	raid = { enabled = true, combat = true, x = -468, y = 250 },

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.14
+
+New:
+
+- **The game's own dragon around the portrait of an elite or a rare.** On your target and focus frames an elite or rare creature now has the dragon of the game's own target frame wrapped around its portrait: head over the top, body down the outer side, tail underneath. It is silver with wings for a rare, gold for an elite and gold with wings for a boss, as on the game's frame, and it reaches past the frame as it does there. The "+" or "R" after the level stays, and the small dragon beside the level is left out for a creature that has the large one. "Dragon around the portrait" (Options > Frames > Target or Focus > Marks) says who has it: elites and rares, as it starts; rares alone; or nobody, which brings back the small dragon beside the level.
+
+Good to know:
+
+- The dragon belongs to the portrait: a frame whose portrait is switched off keeps the small dragon beside the level. That is how "Target of target" and "Target of focus" start; they have the same choice for when you give them a portrait. On a frame whose portrait is at the left, as the focus's is when it starts, the dragon is turned round.
+- Where the dragon meets something else of the frame (a full row of icons over the portrait's end, the cast bar under it), that is drawn over the dragon. So is the frame of the target's target or of the focus's target, which start next to that end.
+- `/pug status` has a new line, "Dragon around the portrait", that says whether the game has the three pictures. If an elite or a rare has no dragon around its portrait, send that line.
+
 ## v0.3.13
 
 Changed:

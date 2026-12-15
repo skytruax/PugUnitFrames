@@ -2029,6 +2029,39 @@ local function LastTrivialLevel(level)
 	end
 	return level - 9
 end
+-- The game's sheets of pictures. What it says of one, asked for by name (any case): the file it
+-- is on, where on that file, and its size; nothing at all for a name it does not have. These
+-- are the dragons of the game's own target frame as this client has them (the sheet of file
+-- 8244541, 256 units square). A scenario changes M.atlases to play a client that lacks one, or
+-- that has another drawing of it at another size.
+M.atlases = {
+	["ui-hud-unitframe-target-portraiton-boss-rare-silver-winged"] = { 110, 89, 113, 223, 103, 192 },
+	["ui-hud-unitframe-target-portraiton-boss-gold"] = { 100, 100, 1, 101, 1, 101 },
+	["ui-hud-unitframe-target-portraiton-boss-gold-winged"] = { 110, 90, 1, 111, 103, 193 },
+}
+-- The file is given by its number (file), by its path (filename), or both: the structure allows
+-- each to be missing, and a scenario sets M.atlasFile to nil and M.atlasFilename to a path.
+M.atlasFile, M.atlasSheet = 8244541, 256
+C_Texture = {
+	-- MayReturnNothing = true, SecretArguments = "AllowedWhenUntainted".
+	GetAtlasInfo = function(name)
+		Plain("GetAtlasInfo", name)
+		assert(type(name) == "string", "GetAtlasInfo needs a name")
+		M.atlasesAsked = (M.atlasesAsked or 0) + 1
+		local piece = M.atlases[name:lower()]
+		if not piece then
+			return
+		end
+		return {
+			elementName = name, width = piece[1], height = piece[2],
+			leftTexCoord = piece[3] / M.atlasSheet, rightTexCoord = piece[4] / M.atlasSheet,
+			topTexCoord = piece[5] / M.atlasSheet, bottomTexCoord = piece[6] / M.atlasSheet,
+			tilesHorizontally = false, tilesVertically = false,
+			file = M.atlasFile, filename = M.atlasFilename,
+		}
+	end,
+}
+
 C_PlayerInfo = {
 	ShouldDisplaySurname = function() return not M.hideOwnSurname end,
 	GetContentDifficultyCreatureForPlayer = function(token)

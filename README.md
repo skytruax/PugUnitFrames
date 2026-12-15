@@ -108,9 +108,10 @@ error it caught: please open an issue with that text.
 
 Also in there: portraits; a character's first name and surname, on a line of their own wherever a
 frame has the height (first name over surname on a raid frame), which is also where a long creature
-name fits; the game's dragon beside the level of an elite or rare creature, gold for an elite and
-silver for a rare (and the level on a small badge at the foot of the portrait, for those who
-switch that on); Questie's icon on a
+name fits; around the portrait of an elite or a rare the dragon of the game's own target frame,
+gold for an elite and silver with wings for a rare, or a small dragon beside the level if you
+prefer that (and the level on a small badge at the foot of the portrait, for those who switch
+that on); Questie's icon on a
 creature that one of your quests needs, if you run [Questie](https://github.com/Questie/Questie);
 each party member's buffs in a row above the frame, as on the target; an enemy's level in the
 color the game gives it for how hard the fight would be; raid icons, resting (under a moon, or the

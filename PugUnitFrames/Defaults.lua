@@ -127,6 +127,7 @@ Defaults.UNIT_SPEC = {
 	role = Bool(),                    -- tank, healer or damage
 	pvp = Bool(),                     -- a flag on someone marked for fighting other players
 	elite = Bool(),                   -- a dragon beside the level of an elite or rare creature
+	portraitDragon = Choice("never", "rare", "all"), -- the game's large dragon around the portrait: of nobody, of rares, of elites as well (as it starts)
 	quest = Bool(),                   -- Questie's icon on a creature that a quest of the player's needs
 	happiness = Bool(),               -- a hunter's pet: how it feels
 	highlight = Bool(),               -- a bright line around the group member the player has targeted
@@ -165,7 +166,7 @@ Defaults.UNIT_SECTIONS = {
 		"name", "surname", "level", "levelBadge", "healthText", "powerText", "portrait", "mirror",
 	} },
 	{ key = "marks", keys = {
-		"marks", "combat", "restIcon", "leader", "role", "pvp", "elite", "quest", "happiness", "threat", "range", "highlight", "dispel",
+		"marks", "combat", "restIcon", "leader", "role", "pvp", "elite", "portraitDragon", "quest", "happiness", "threat", "range", "highlight", "dispel",
 	} },
 	{ key = "icons", keys = {
 		"buffs", "buffSide", "myBuffs", "debuffs", "debuffSide", "myDebuffs", "auraSize", "auraPerRow", "reminders", "reminderSide",
@@ -204,14 +205,14 @@ Defaults.UNITS = {
 		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "right",
 		buffs = 6, debuffs = 18, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above",
 		castbar = true, castHeight = 20, castLocked = true, castTime = "both", marks = false, combat = false, points = true,
-		leader = false, role = false, pvp = false, elite = true, quest = true,
+		leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	targettarget = {
 		enabled = true, x = 504, y = -219, width = 140, height = 28, scale = 1, powerHeight = 4,
 		color = "class", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below",
-		marks = true, combat = true, leader = false, role = false, pvp = false, elite = true, quest = true,
+		marks = true, combat = true, leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	focus = {
@@ -219,7 +220,7 @@ Defaults.UNITS = {
 		color = "class", healthText = "percent", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "left",
 		buffs = 0, debuffs = 6, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "above",
 		castbar = true, castHeight = 12, castLocked = true, castTime = "both", marks = true, combat = true,
-		leader = false, role = false, pvp = false, elite = true, quest = true,
+		leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	-- Whom the focus has targeted, since 0.3.13: the target's target frame over again, for the
@@ -229,7 +230,7 @@ Defaults.UNITS = {
 		enabled = true, x = -460, y = -137, width = 140, height = 28, scale = 1, powerHeight = 4,
 		color = "class", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below",
-		marks = true, combat = true, leader = false, role = false, pvp = false, elite = true, quest = true,
+		marks = true, combat = true, leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	pet = {

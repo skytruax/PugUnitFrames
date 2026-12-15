@@ -39,7 +39,8 @@ local SETTING_LABELS = {
 	marks = "Marks (raid icon, ready check)", combat = "Combat and resting mark", dispel = "Light up debuffs I can remove",
 	restIcon = "Resting icon",
 	leader = "Leader's mark", role = "Role mark (tank, healer, damage)", pvp = "PvP flag",
-	elite = "Dragon on elites and rares", quest = "Questie's icon on quest creatures",
+	elite = "Dragon on elites and rares", portraitDragon = "Dragon around the portrait",
+	quest = "Questie's icon on quest creatures",
 	happiness = "Pet's mood", highlight = "Outline the one I have targeted",
 	points = "Combo points", totems = "Totems",
 	growth = "Members go", spacing = "Gap between members", showPlayer = "Include me", showSolo = "Show when alone",
@@ -70,6 +71,7 @@ local CHOICE_LABELS = {
 	castTime = { none = "None", left = "Time left", both = "Left / total" },
 	reminderSide = { right = "Right", left = "Left" },
 	restIcon = { moon = "Moon", zzz = "The game's Zzz" },
+	portraitDragon = { never = "Never", rare = "Rares", all = "Elites and rares" },
 }
 
 -- Numbers that are a share of something are shown as a percentage.

@@ -1,7 +1,8 @@
 local ADDON, ns = ...
 
--- The words on the plate: the name, the level (with a dragon beside it for an elite or a rare
--- creature), and the health and power numbers.
+-- The words on the plate: the name, the level (with a small dragon beside it for an elite or a
+-- rare creature, unless the creature has the large one around its face), and the health and
+-- power numbers.
 --
 -- A character of this game has a first name and a surname, twelve letters each at most, and a
 -- creature's name can be longer than that. So a plate with room for two lines gives the upper
@@ -372,10 +373,15 @@ local function ShowLevel(frame, unit, ranked)
 end
 
 -- Puts the picture for the unit's standing on the dragon and says whether it has one. What a
--- creature is (elite, rare, a boss) is never sealed.
+-- creature is (elite, rare, a boss) is never sealed. A creature that has the game's large dragon
+-- around its face on this frame (Portrait.lua) has no small one beside its level as well.
 local function ShowRank(frame, unit)
 	local texts = frame.texts
-	local art = texts.rankable and RANK_ART[UnitClassification(unit)]
+	local classification = UnitClassification(unit)
+	local art = texts.rankable and RANK_ART[classification]
+	if art and ns.Elements.Portrait.Dragon(frame.cfg, classification) then
+		art = nil
+	end
 	if art then
 		texts.rank:SetAtlas(art)
 		return true

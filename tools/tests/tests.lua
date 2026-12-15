@@ -88,9 +88,9 @@ local BENCH = {
 	shadows = true,
 	units = {
 		player = { scale = 1, healthText = "both", castHeight = 16, powerHeight = 10, x = -290, y = -210 },
-		target = { scale = 1, healthText = "both", castHeight = 16, powerHeight = 10, buffs = 9, marks = true, x = 290, y = -210 },
+		target = { scale = 1, healthText = "both", castHeight = 16, powerHeight = 10, buffs = 9, marks = true, x = 290, y = -210, portraitDragon = "never" },
 		targettarget = { x = 484, y = -219 },
-		focus = { scale = 1, x = -306, y = -130 },
+		focus = { scale = 1, x = -306, y = -130, portraitDragon = "never" },
 		pet = { x = -476, y = -219 },
 		party = { scale = 1, castbar = false, castHeight = 10, healthText = "short", level = false, mirror = false, x = -620, y = 160 },
 		raid = { enabled = true, combat = true, x = -640, y = 250 },
@@ -6164,5 +6164,438 @@ Test("on a screen with no room for it anywhere beside the focus, the focus's tar
 	-- The place at the focus's left, moved right until its left edge is twelve in from the screen's.
 	Equal(-120 + 12 + cfg.width / 2, cfg.x)
 	Equal(0 - 20 + cfg.height / 2, cfg.y, "level with the focus's lower edge, as there")
+	Equal(0, #ns.GetProblems())
+end)
+
+---------------------------------------------------------------------------
+-- The game's dragon around the face
+---------------------------------------------------------------------------
+local SILVER_WINGED = "ui-hud-unitframe-target-portraiton-boss-rare-silver-winged"
+local GOLD = "ui-hud-unitframe-target-portraiton-boss-gold"
+local GOLD_WINGED = "ui-hud-unitframe-target-portraiton-boss-gold-winged"
+local RARE = { name = "Narg the Taskmaster", level = 11, health = 300, healthMax = 600, reaction = 2, canAttack = true, classification = "rare" }
+
+-- How large the game's pictures are drawn on a plate of this height: the round face they were
+-- drawn around is 58 across, the square one here is the plate's height less its edges, and the
+-- dragon is a little larger than that asks for, to cover the square's outer corners.
+local function DragonScale(frame, height)
+	return (height - 2 * frame.pixel) / 58 * 1.06
+end
+
+-- Checks that the dragon on show is the piece of the game's sheet with these sides (in the
+-- sheet's 256 units), turned round or not.
+local function IsPiece(dragon, left, right, top, bottom, what)
+	Equal(8244541, dragon.texture, what .. ": the file the game names for the picture")
+	Equal(nil, dragon.atlas, what)
+	Near(left / 256, dragon.coords[1], what .. ": its left side")
+	Near(right / 256, dragon.coords[2], what .. ": its right side")
+	Near(top / 256, dragon.coords[3], what .. ": its top")
+	Near(bottom / 256, dragon.coords[4], what .. ": its bottom")
+end
+
+Test("an elite or a rare creature has the game's own dragon around its face from the start, and no small one beside its level", function()
+	PugUnitFramesDB = {}
+	local ns = Login()
+	Equal("all", ns.db.units.target.portraitDragon, "as the settings start: around an elite's face and a rare's")
+	Equal("all", ns.db.units.focus.portraitDragon)
+	Target(HOGGER)
+	local frame = PugUnitFrames_target
+	local dragon, texts = frame.dragon, frame.texts
+	True(dragon and dragon:IsShown(), "an elite, on a frame as it starts")
+	IsPiece(dragon, 1, 101, 1, 101, "gold")
+	False(texts.rank:IsShown(), "no small one as well")
+	Equal("11+", texts.level.text)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a rare creature has the silver dragon with wings around its face; chosen for rares alone, an elite keeps the small one", function()
+	local ns = Login()
+	ns.db.units.target.portraitDragon = "rare"
+	ns.Refresh()
+	Target(HOGGER)
+	local frame = PugUnitFrames_target
+	local dragon, texts = frame.dragon, frame.texts
+	True(dragon, "made with the portrait")
+	Equal(frame.body, dragon.parent, "on the plate itself")
+	Equal("OVERLAY", dragon.layer, "over the face and the plate's edge")
+	False(dragon:IsShown(), "an elite keeps the small dragon")
+	True(texts.rank:IsShown())
+	Equal("nameplates-icon-elite-gold", texts.rank.atlas)
+
+	M.units.target.classification = "rare"
+	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
+	True(dragon:IsShown(), "a rare")
+	IsPiece(dragon, 113, 223, 103, 192, "silver with wings")
+	local scale = DragonScale(frame, 46)
+	Near(110 * scale, dragon.width, "the picture's own shape, at the size of this plate's face")
+	Near(89 * scale, dragon.height)
+	Equal(1, #dragon.anchors)
+	Equal("TOPLEFT", dragon.anchors[1][1])
+	Equal(frame.portrait, dragon.anchors[1][2], "laid by the middle of the face")
+	Equal("CENTER", dragon.anchors[1][3])
+	Near(-47 * scale, dragon.anchors[1][4], "where the middle of the game's round face is on the picture")
+	Near(41 * scale, dragon.anchors[1][5])
+	-- The body starts 28 from that middle on the picture: at the square's sides, clear of the face.
+	True(28 * scale >= (46 - 2 * frame.pixel) / 2, "the dragon's body lies around the square, not across it")
+	True(40 * scale >= (46 - 2 * frame.pixel) / 2 * math.sqrt(2), "and reaches over its corners")
+	False(texts.rank:IsShown(), "no small one as well")
+	Equal("11R", texts.level.text, "the level says the rest")
+	Equal(frame.health, texts.level.anchors[1][2], "and starts its line itself")
+
+	M.units.target.classification = "rareelite"
+	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
+	True(dragon:IsShown(), "a rare elite: the same dragon, as on the game's own frame")
+	IsPiece(dragon, 113, 223, 103, 192, "silver with wings")
+	Equal("11R+", texts.level.text)
+	M.units.target.classification = "worldboss"
+	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
+	False(dragon:IsShown(), "a boss is no rare: the small gold dragon, as before")
+	True(texts.rank:IsShown())
+
+	Target(RARE)
+	True(dragon:IsShown(), "another target that is rare")
+	Target({ name = "Mottled Boar", level = 3, reaction = 2, canAttack = true })
+	False(dragon:IsShown(), "an ordinary creature has none")
+	False(texts.rank:IsShown())
+	Target(Friend(5, { inGroup = false }))
+	False(dragon:IsShown(), "nor has a player")
+	Target(RARE)
+	True(dragon:IsShown(), "and back")
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.blocked)
+end)
+
+Test("the setting says whose face the dragon lies around: nobody's, a rare's, or an elite's and a boss's as well", function()
+	local ns = Login()
+	local cfg = ns.db.units.target
+	local frame = PugUnitFrames_target
+	local dragon, texts = frame.dragon, frame.texts
+	local scale = DragonScale(frame, 46)
+	cfg.portraitDragon = "all"
+	ns.Refresh()
+	Target(HOGGER)
+	True(dragon:IsShown(), "an elite")
+	IsPiece(dragon, 1, 101, 1, 101, "gold")
+	Near(100 * scale, dragon.width)
+	Near(100 * scale, dragon.height)
+	Near(-45 * scale, dragon.anchors[1][4], "each picture by its own middle")
+	Near(49 * scale, dragon.anchors[1][5])
+	False(texts.rank:IsShown(), "and no small one")
+	Equal("11+", texts.level.text)
+	M.units.target.classification = "worldboss"
+	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
+	True(dragon:IsShown(), "a boss")
+	IsPiece(dragon, 1, 111, 103, 193, "gold with wings")
+	Near(110 * scale, dragon.width)
+	Near(90 * scale, dragon.height)
+	Near(-44 * scale, dragon.anchors[1][4])
+	Near(44 * scale, dragon.anchors[1][5])
+	Target(RARE)
+	IsPiece(dragon, 113, 223, 103, 192, "silver with wings")
+	Near(-47 * scale, dragon.anchors[1][4])
+
+	cfg.portraitDragon = "never"
+	ns.Refresh()
+	False(dragon:IsShown(), "switched off")
+	True(texts.rank:IsShown(), "the small dragon is back beside the level")
+	Equal("nameplates-icon-elite-silver", texts.rank.atlas)
+
+	-- A plate of another height has the dragon at its own face's size.
+	cfg.portraitDragon = "rare"
+	cfg.height = 60
+	ns.Refresh()
+	True(dragon:IsShown())
+	Near(110 * DragonScale(frame, 60), dragon.width, "larger on a taller plate")
+	Near(-47 * DragonScale(frame, 60), dragon.anchors[1][4])
+
+	-- No face, no dragon around it: the small one says it.
+	cfg.portrait = "none"
+	ns.Refresh()
+	False(dragon:IsShown(), "a frame without a portrait")
+	True(texts.rank:IsShown())
+	cfg.portrait = "right"
+	ns.Refresh()
+	True(dragon:IsShown(), "and with one again")
+	False(texts.rank:IsShown())
+
+	-- The four frames that can show a creature have the setting; no other has.
+	for _, kind in ipairs({ "target", "targettarget", "focus", "focustarget" }) do
+		Equal("all", ns.Defaults.UNITS[kind].portraitDragon, kind .. " starts with it for elites and rares")
+		True(ns.db.units[kind].portraitDragon ~= nil, kind .. " has the setting")
+	end
+	for _, kind in ipairs({ "player", "pet", "party", "partypet", "raid" }) do
+		Equal(nil, ns.db.units[kind].portraitDragon, kind .. " has no such setting")
+	end
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the small frames of someone's target start with the same choice, and show the dragon once they are given a portrait", function()
+	PugUnitFramesDB = {}
+	local ns = Login()
+	Equal("all", ns.db.units.targettarget.portraitDragon, "as the settings start")
+	Equal("all", ns.db.units.focustarget.portraitDragon)
+	Target(Friend(5, { inGroup = false }))
+	M.SetUnit("targettarget", HOGGER)
+	M.UpdateUnitWatch()
+	local frame = PugUnitFrames_targettarget
+	Equal(nil, frame.dragon, "no portrait as it starts: no dragon around one")
+	True(frame.texts.rank:IsShown(), "the small dragon before the name, as before")
+	ns.db.units.targettarget.portrait = "right"
+	ns.Refresh()
+	True(frame.dragon and frame.dragon:IsShown(), "with a portrait, an elite has the dragon around it")
+	IsPiece(frame.dragon, 1, 101, 1, 101, "gold")
+	Near(100 * DragonScale(frame, 28), frame.dragon.width, "at the size of this small plate's face")
+	False(frame.texts.rank:IsShown())
+	-- This frame is looked at again four times a second: the dragon stays as it is.
+	M.Advance(0.3)
+	True(frame.dragon:IsShown())
+	M.SetUnit("targettarget", Friend(9))
+	M.Advance(0.3)
+	False(frame.dragon:IsShown(), "gone with the creature")
+
+	Focus(Friend(6, { inGroup = false }))
+	M.SetUnit("focustarget", RARE)
+	M.Fire("UNIT_TARGET", "focus")
+	M.UpdateUnitWatch()
+	local other = PugUnitFrames_focustarget
+	ns.db.units.focustarget.portrait = "left"
+	ns.Refresh()
+	True(other.dragon and other.dragon:IsShown(), "the focus's target likewise")
+	IsPiece(other.dragon, 223, 113, 103, 192, "silver with wings, turned round at the left end")
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.blocked)
+end)
+
+Test("at the left end of a plate the dragon is turned round, its body on the outer side there too", function()
+	local ns = Login()
+	ns.db.units.focus.portraitDragon = "rare"
+	ns.Refresh()
+	Focus(RARE)
+	local frame = PugUnitFrames_focus -- on the bench 200 by 40, its portrait at the left
+	local dragon = frame.dragon
+	Equal("left", ns.db.units.focus.portrait)
+	True(dragon:IsShown())
+	IsPiece(dragon, 223, 113, 103, 192, "silver with wings, turned round")
+	local scale = DragonScale(frame, 40)
+	Near(110 * scale, dragon.width)
+	Equal("TOPRIGHT", dragon.anchors[1][1])
+	Equal(frame.portrait, dragon.anchors[1][2])
+	Equal("CENTER", dragon.anchors[1][3])
+	Near(47 * scale, dragon.anchors[1][4], "the middle of the face is as far from the picture's right side now")
+	Near(41 * scale, dragon.anchors[1][5])
+	False(frame.texts.rank:IsShown())
+
+	ns.db.units.focus.portrait = "right"
+	ns.Refresh()
+	True(dragon:IsShown())
+	IsPiece(dragon, 113, 223, 103, 192, "the right way round at the right end")
+	Equal("TOPLEFT", dragon.anchors[1][1])
+	Near(-47 * scale, dragon.anchors[1][4])
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a client without the picture, or with one of a size not known, keeps the small dragon, and /pug status says which", function()
+	M.atlases[SILVER_WINGED] = nil
+	M.atlases[GOLD] = { 64, 64, 1, 65, 1, 65 }
+	local ns = Login()
+	ns.db.units.target.portraitDragon = "all"
+	ns.Refresh()
+	Target(RARE)
+	local frame = PugUnitFrames_target
+	False(frame.dragon:IsShown(), "the game has no such picture")
+	True(frame.texts.rank:IsShown(), "the small dragon stands in")
+	Equal("nameplates-icon-elite-silver", frame.texts.rank.atlas)
+	Target(HOGGER)
+	False(frame.dragon:IsShown(), "a picture of a size the addon has no place for")
+	Equal("nameplates-icon-elite-gold", frame.texts.rank.atlas)
+	M.units.target.classification = "worldboss"
+	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
+	True(frame.dragon:IsShown(), "a picture that is there is drawn")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Dragon around the portrait: Rare-Silver-Winged not in this game, Gold of a size not known (64x64)."), "/pug status names them")
+	Equal(0, #ns.GetProblems(), "none of it is an error")
+
+	-- The game is asked about a picture once, not at every look.
+	local asked = M.atlasesAsked
+	Target(RARE)
+	Target(HOGGER)
+	ns.Refresh()
+	SlashCmdList.PUGUNITFRAMES("status")
+	Equal(asked, M.atlasesAsked)
+end)
+
+Test("the game's other drawing of the gold dragons, which is smaller, is laid by its own middle", function()
+	M.atlases[GOLD] = { 80, 79, 1, 81, 84, 163 }
+	M.atlases[GOLD_WINGED] = { 99, 81, 1, 100, 1, 82 }
+	local ns = Login()
+	ns.db.units.target.portraitDragon = "all"
+	ns.Refresh()
+	Target(HOGGER)
+	local frame = PugUnitFrames_target
+	local dragon, scale = frame.dragon, DragonScale(frame, 46)
+	True(dragon:IsShown())
+	IsPiece(dragon, 1, 81, 84, 163, "the other gold")
+	Near(80 * scale, dragon.width)
+	Near(79 * scale, dragon.height)
+	Near(-36 * scale, dragon.anchors[1][4])
+	Near(40 * scale, dragon.anchors[1][5])
+	M.units.target.classification = "worldboss"
+	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
+	Near(99 * scale, dragon.width)
+	Near(81 * scale, dragon.height)
+	Near(-36 * scale, dragon.anchors[1][4])
+	Near(40 * scale, dragon.anchors[1][5])
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Dragon around the portrait: the game has its three pictures."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a game that names the picture's file by its path and gives no number has the dragon drawn from the path", function()
+	M.atlasFile, M.atlasFilename = nil, "Interface\\hud\\uiunitframebossc60"
+	local ns = Login()
+	ns.db.units.target.portraitDragon = "all"
+	ns.Refresh()
+	Target(RARE)
+	local dragon = PugUnitFrames_target.dragon
+	True(dragon:IsShown())
+	Equal("Interface\\hud\\uiunitframebossc60", dragon.texture)
+	Near(113 / 256, dragon.coords[1])
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a game that names no file at all for the picture has no picture to draw: the small dragon stands in", function()
+	M.atlasFile, M.atlasFilename = nil, nil
+	local ns = Login()
+	ns.db.units.target.portraitDragon = "all"
+	ns.Refresh()
+	Target(RARE)
+	False(PugUnitFrames_target.dragon:IsShown())
+	True(PugUnitFrames_target.texts.rank:IsShown())
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Rare-Silver-Winged not in this game"))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("with the level on a badge, a creature with the dragon around its face has its mark written in the badge", function()
+	local ns = Login()
+	ns.db.units.target.levelBadge = true
+	ns.db.units.target.portraitDragon = "rare"
+	ns.Refresh()
+	Target(HOGGER)
+	local frame = PugUnitFrames_target
+	local texts, badge = frame.texts, frame.texts.badge
+	True(texts.rank:IsShown(), "an elite: the small dragon in the badge")
+	Equal("11", texts.level.text)
+	local withDragon = badge.width
+	Target(RARE)
+	True(frame.dragon:IsShown(), "a rare: the large one around the face")
+	False(texts.rank:IsShown(), "and none in the badge")
+	Equal("11R", texts.level.text, "the badge says it in a letter")
+	True(badge.width < withDragon, "and is the narrower for having no dragon in it")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the dragon lies under what else a frame shows, and the frame of someone's target lies over its wing", function()
+	local ns = Login()
+	for _, pair in ipairs({ { "target", "targettarget" }, { "focus", "focustarget" } }) do
+		local big, small = _G["PugUnitFrames_" .. pair[1]], _G["PugUnitFrames_" .. pair[2]]
+		True(small:GetFrameLevel() > big:GetFrameLevel(), pair[2] .. " is made a level higher")
+		True(small.body:GetFrameLevel() > big.body:GetFrameLevel(), "so its plate is drawn over the plate that carries the dragon")
+	end
+	local frame = PugUnitFrames_target
+	Equal(PugUnitFrames_player:GetFrameLevel(), frame:GetFrameLevel(), "the other frames are level with one another, as they were")
+	Equal(PugUnitFrames_player:GetFrameLevel(), PugUnitFrames_pet:GetFrameLevel())
+	Target(RARE)
+	ns.db.units.target.marks = true
+	ns.db.units.target.portraitDragon = "all"
+	ns.Refresh()
+	True(frame.dragon:IsShown())
+	-- What is a frame of its own on the plate is drawn over the plate's own layers, the dragon among them.
+	for name, holder in pairs({ texts = frame.texts.holder, marks = frame.marks.holder, health = frame.health }) do
+		True(holder:GetFrameLevel() > frame.dragon.parent:GetFrameLevel(), name .. " over the dragon")
+	end
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the dragon around the portrait is a choice on the pages of the four frames that can show a creature, and a saved one that is none of the three is the one it starts as", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = {
+		target = { portraitDragon = "sometimes", x = 290, y = -210 },
+		focus = { width = 180 },
+		player = { portraitDragon = "all" },
+	} } } }
+	local ns = Login()
+	Equal("all", ns.db.units.target.portraitDragon)
+	Equal("all", ns.db.units.focus.portraitDragon, "settings from before this version get it for elites and rares")
+	Equal(180, ns.db.units.focus.width, "and keep what they had")
+	Equal(nil, ns.db.units.player.portraitDragon, "a frame that has no such setting is given none")
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	page.tabs.target:Click()
+	page.sections.marks:Click()
+	local choice = page.controls.portraitDragon
+	True(choice:IsShown(), "on the target's page")
+	Equal("Elites and rares", choice.children[1]:GetText())
+	Target(HOGGER)
+	True(PugUnitFrames_target.dragon:IsShown(), "an elite has it")
+	choice.children[1]:Click("LeftButton")
+	Equal("never", ns.db.units.target.portraitDragon, "round the end")
+	Equal("Never", choice.children[1]:GetText())
+	False(PugUnitFrames_target.dragon:IsShown(), "and the elite on show loses it at once")
+	True(PugUnitFrames_target.texts.rank:IsShown(), "for the small one")
+	choice.children[1]:Click("LeftButton")
+	Equal("rare", ns.db.units.target.portraitDragon)
+	Equal("Rares", choice.children[1]:GetText())
+	False(PugUnitFrames_target.dragon:IsShown(), "an elite is no rare")
+	choice.children[1]:Click("LeftButton")
+	Equal("all", ns.db.units.target.portraitDragon)
+	True(PugUnitFrames_target.dragon:IsShown())
+	for _, kind in ipairs({ "focus", "targettarget", "focustarget" }) do
+		page.tabs[kind]:Click()
+		True(choice:IsShown(), "and on the page of " .. kind)
+		Equal("Elites and rares", choice.children[1]:GetText())
+	end
+	for _, kind in ipairs({ "player", "pet", "party", "partypet", "raid" }) do
+		page.tabs[kind]:Click()
+		False(choice:IsShown(), kind .. " has no such choice")
+	end
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a frame that starts without a portrait makes no dragon, and gets one with the portrait", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { target = { portrait = "none", x = 290, y = -210, portraitDragon = "rare" } } } } }
+	local ns = Login()
+	Target(RARE)
+	local frame = PugUnitFrames_target
+	Equal(nil, frame.dragon, "nothing made for a frame without a face")
+	True(frame.texts.rank:IsShown(), "the small dragon marks the rare")
+	ns.db.units.target.portrait = "left"
+	ns.Refresh()
+	True(frame.dragon and frame.dragon:IsShown(), "with a portrait, the dragon around it")
+	Equal("TOPRIGHT", frame.dragon.anchors[1][1], "turned round for the left end")
+	False(frame.texts.rank:IsShown())
+	Equal("target", frame.portrait.portraitOf)
+	-- A change of standing alone does not have the face drawn again.
+	frame.portrait.portraitOf = nil
+	M.units.target.classification = "normal"
+	M.Fire("UNIT_CLASSIFICATION_CHANGED", "target")
+	False(frame.dragon:IsShown())
+	Equal(nil, frame.portrait.portraitOf, "the face is left as it is")
+	M.Fire("UNIT_PORTRAIT_UPDATE", "target")
+	Equal("target", frame.portrait.portraitOf, "and drawn again when the game says it changed")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the dragon's names are in the game's three languages", function()
+	M.locale = "deDE"
+	local ns = Login()
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	page.tabs.target:Click()
+	page.sections.marks:Click()
+	ns.db.units.target.portraitDragon = "rare"
+	page.tabs.target:Click()
+	Equal("Seltene", page.controls.portraitDragon.children[1]:GetText())
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Drache um das Porträt: das Spiel hat seine drei Bilder."))
 	Equal(0, #ns.GetProblems())
 end)
