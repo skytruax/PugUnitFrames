@@ -6106,8 +6106,11 @@ Test("the focus's target has a handle to move it by, a page of its own in the op
 	local frame, cfg = PugUnitFrames_focustarget, ns.db.units.focustarget
 	local placed = ("%d, %d"):format(cfg.x, cfg.y)
 	SlashCmdList.PUGUNITFRAMES("status")
-	True(Printed("Target of focus: at " .. placed .. ", not on screen."), "nobody is the focus")
+	True(Printed("Target of focus: at " .. placed .. ", not on screen: you have no focus."), "nobody is the focus")
 	Focus(HOGGER)
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Target of focus: at " .. placed .. ", not on screen: your focus has no target."), "a focus that has targeted nobody")
 	FocusTargets(Friend(1))
 	M.printed = {}
 	SlashCmdList.PUGUNITFRAMES("status")
@@ -6598,4 +6601,277 @@ Test("the dragon's names are in the game's three languages", function()
 	SlashCmdList.PUGUNITFRAMES("status")
 	True(Printed("Drache um das Porträt: das Spiel hat seine drei Bilder."))
 	Equal(0, #ns.GetProblems())
+end)
+
+---------------------------------------------------------------------------
+-- The screen's size, which the game has only after the settings are loaded
+---------------------------------------------------------------------------
+-- The author's own arrangement, on their screen of 2134 by 1200 units (16:9, the interface scaled
+-- to 64%), saved by a version that had no frame for the focus's target yet.
+local function OwnArrangement(more)
+	local units = {
+		player = { x = -525, y = 141 }, target = { x = 506, y = 125 }, targettarget = { x = 567, y = 44 },
+		focus = { x = -841, y = 153 }, pet = { x = -909, y = 94 }, party = { x = -652, y = 35 },
+		raid = { x = -1067, y = -319, enabled = false },
+	}
+	for kind, cfg in pairs(more or {}) do
+		units[kind] = cfg
+	end
+	return { schema = 3, profiles = { Default = { units = units } } }
+end
+
+-- Logs in the way the game does it for someone who plays at an interface scale of their own: the
+-- screen is unscaled while addons load, and gets its size at `when`: "before login", "with an
+-- event" some time after it, or "without a word" by the time the world is entered.
+local function LateLogin(width, height, when)
+	Player()
+	UIParent.width, UIParent.height = 768 * width / height, 768
+	local ns = LoadAddon()
+	M.Fire("ADDON_LOADED", "PugUnitFrames")
+	local function Scaled()
+		UIParent.width, UIParent.height = width, height
+	end
+	if when == "before login" then Scaled() end
+	M.Fire("PLAYER_LOGIN")
+	if when == "without a word" then Scaled() end
+	M.Fire("PLAYER_ENTERING_WORLD")
+	if when == "with an event" then
+		Scaled()
+		M.Fire("UI_SCALE_CHANGED")
+	end
+	M.UpdateUnitWatch()
+	return ns
+end
+
+-- A frame's plate on the screen from where the frame itself was built, not from its settings.
+local function Built(kind)
+	local frame = _G["PugUnitFrames_" .. kind]
+	local scale, anchor = frame:GetScale(), frame.anchors[1]
+	local x, y = anchor[4] * scale, anchor[5] * scale
+	local halfWidth, halfHeight = frame:GetWidth() * scale / 2, frame:GetHeight() * scale / 2
+	return x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight
+end
+
+local SINGLE = { "player", "target", "targettarget", "focus", "focustarget", "pet" }
+
+-- Every single frame, with someone on each: up, whole on the screen, and on none of the others.
+local function AllSeen(ns, what)
+	Focus(HOGGER)
+	FocusTargets(Friend(1))
+	Target(RARE)
+	M.SetUnit("targettarget", Friend(2))
+	M.SetUnit("pet", { name = "Boar", level = 58, playerControlled = true, reaction = 5, health = 900, healthMax = 1200 })
+	M.UpdateUnitWatch()
+	local halfWidth, halfHeight = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
+	for index, kind in ipairs(SINGLE) do
+		local frame = _G["PugUnitFrames_" .. kind]
+		True(frame:IsVisible(), what .. ": the " .. kind .. " frame is up")
+		True(frame.health:IsVisible(), what .. ": with its bar")
+		local left, bottom, right, top = Built(kind)
+		True(left >= -halfWidth and right <= halfWidth and bottom >= -halfHeight and top <= halfHeight, what .. ": the " .. kind .. " frame is on the screen")
+		for other = index + 1, #SINGLE do
+			local l, b, r, t = Built(SINGLE[other])
+			True(right <= l or r <= left or top <= b or t <= bottom, what .. ": the " .. kind .. " frame and the " .. SINGLE[other] .. " frame stand apart")
+		end
+	end
+	Equal(0, #ns.GetProblems(), what)
+	Equal(0, #M.blocked, what)
+end
+
+for _, when in ipairs({ "before login", "with an event", "without a word" }) do
+	Test("in the author's arrangement the focus's target is put where it can be seen, though the screen got its size late: " .. when, function()
+		PugUnitFramesDB = OwnArrangement()
+		local ns = LateLogin(2134, 1200, when)
+		local cfg = ns.db.units.focustarget
+		Equal(-901, cfg.x, "over the focus frame, from its outer end")
+		True(cfg.y > 153 + 26, "clear of it")
+		Equal(nil, ns.Defaults.LiesOn(ns.db.units, "focustarget"), "and on no other frame")
+		Equal(-525, ns.db.units.player.x, "nothing the player had placed is moved")
+		Equal(-841, ns.db.units.focus.x)
+		AllSeen(ns, when)
+	end)
+
+	Test("a frame that 0.3.13 or 0.3.14 put on top of the player's is put right at the first login: " .. when, function()
+		PugUnitFramesDB = OwnArrangement({ focustarget = { x = -600, y = 141 }, partypet = { x = -292, y = 35 } })
+		local ns = LateLogin(2134, 1200, when)
+		local cfg = ns.db.units.focustarget
+		Equal(-901, cfg.x)
+		Equal(nil, ns.Defaults.LiesOn(ns.db.units, "focustarget"))
+		Equal(-292, ns.db.units.partypet.x, "the pets stood well and stay")
+		Equal(35, ns.db.units.partypet.y)
+		AllSeen(ns, when)
+	end)
+
+	Test("a new player on a wide screen gets the wide arrangement, though the screen got its size late: " .. when, function()
+		PugUnitFramesDB = {}
+		local ns = LateLogin(2134, 1200, when)
+		Equal(-525, ns.db.units.player.x)
+		Equal(506, ns.db.units.target.x)
+		Equal(-841, ns.db.units.focus.x)
+		Equal(-652, ns.db.units.party.x)
+		Equal(-901, ns.db.units.focustarget.x)
+		AllSeen(ns, when)
+	end)
+end
+
+Test("a place the player gave the focus's target is left alone, at the first login with this version and after it", function()
+	PugUnitFramesDB = OwnArrangement({ focustarget = { x = 300, y = -250 }, partypet = { x = 100, y = 400 } })
+	local ns = LateLogin(2134, 1200, "with an event")
+	Equal(300, ns.db.units.focustarget.x)
+	Equal(-250, ns.db.units.focustarget.y)
+	Equal(100, ns.db.units.partypet.x)
+	Equal(400, ns.db.units.partypet.y)
+	-- Near the edge of the real screen, which is off the unscaled one, is a place too.
+	Equal(true, PugUnitFramesDB.placesChecked, "the look is taken once")
+end)
+
+Test("a place near the edge of the real screen is not taken for one off it while the screen has no size yet", function()
+	PugUnitFramesDB = OwnArrangement({ focustarget = { x = 980, y = 500 } })
+	local ns = LateLogin(2134, 1200, "with an event")
+	Equal(980, ns.db.units.focustarget.x)
+	Equal(500, ns.db.units.focustarget.y)
+	Near(980, PugUnitFrames_focustarget.anchors[1][4], "and the frame is there")
+end)
+
+Test("once looked at, a frame the player has since put on another is left there", function()
+	PugUnitFramesDB = OwnArrangement({ focustarget = { x = -600, y = 141 } })
+	PugUnitFramesDB.placesChecked = true
+	local ns = LateLogin(2134, 1200, "before login")
+	Equal(-600, ns.db.units.focustarget.x)
+	Equal(141, ns.db.units.focustarget.y)
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("lies on: Player."), "/pug status says what it lies on")
+	SlashCmdList.PUGUNITFRAMES("reset focustarget")
+	Equal(-901, ns.db.units.focustarget.x, "and a reset puts it clear")
+end)
+
+Test("a frame dragged somewhere is the player's from then on, whatever the screen does afterwards", function()
+	PugUnitFramesDB = {}
+	local ns = LateLogin(1365, 768, "before login")
+	Equal(-460, ns.db.units.focustarget.x)
+	ns.Movers.SetLocked(false)
+	local handle = Handle("focustarget")
+	handle.dropped = { "CENTER", UIParent, "CENTER", 40, 200 }
+	handle:GetScript("OnDragStop")(handle)
+	handle.dropped = nil
+	UIParent.width, UIParent.height = 2134, 1200
+	M.Fire("UI_SCALE_CHANGED")
+	Equal(40, ns.db.units.focustarget.x, "the dragged one stays")
+	Equal(200, ns.db.units.focustarget.y)
+	Equal(-525, ns.db.units.player.x, "those never touched are placed for the new screen")
+	Near(-525 / ns.db.units.player.scale, PugUnitFrames_player.anchors[1][4], "and the frames with them")
+	Equal(0, #ns.GetProblems())
+end)
+
+for _, screen in ipairs({ { 1365, 768 }, { 1229, 768 }, { 1792, 768 }, { 1707, 960 }, { 2134, 1200 }, { 2752, 1152 } }) do
+	Test(("on a screen of %d by %d every frame of a new player can be seen, none on another"):format(screen[1], screen[2]), function()
+		PugUnitFramesDB = {}
+		AllSeen(LateLogin(screen[1], screen[2], "with an event"), "a new player")
+	end)
+	Test(("on a screen of %d by %d someone who comes from before 0.3.13 sees every frame too"):format(screen[1], screen[2]), function()
+		PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { player = {}, target = {}, focus = {} } } } }
+		AllSeen(LateLogin(screen[1], screen[2], "with an event"), "an older profile")
+	end)
+end
+
+---------------------------------------------------------------------------
+-- /pug test
+---------------------------------------------------------------------------
+Test("/pug test shows every frame that is switched on with the player on it, and ends again", function()
+	local ns = Login()
+	ns.db.units.pet.enabled = false
+	ns.Refresh()
+	False(PugUnitFrames_focustarget:IsShown(), "nobody is the focus")
+	False(PartyButton(ns, 1) and PartyButton(ns, 1):IsVisible() or false, "nobody is in a party")
+	SlashCmdList.PUGUNITFRAMES("test")
+	M.UpdateUnitWatch()
+	True(ns.Units.IsTesting())
+	for _, kind in ipairs({ "player", "target", "targettarget", "focus", "focustarget" }) do
+		local frame = _G["PugUnitFrames_" .. kind]
+		True(frame:IsVisible(), kind .. " is shown")
+		Equal("player", frame.unit, "with the player on it")
+		Equal(4000, Value(frame.health.value), kind .. " has the player's health")
+	end
+	False(PugUnitFrames_pet:IsShown(), "a frame that is switched off stays away")
+	True(PartyButton(ns, 1) and PartyButton(ns, 1):IsVisible(), "the party's frames have the player on one")
+	-- Switched on while testing, a frame is there at once: that is what a test is for.
+	ns.db.units.pet.enabled = true
+	ns.Refresh()
+	M.UpdateUnitWatch()
+	True(PugUnitFrames_pet:IsShown())
+
+	SlashCmdList.PUGUNITFRAMES("test")
+	M.UpdateUnitWatch()
+	False(ns.Units.IsTesting())
+	for _, kind in ipairs({ "target", "targettarget", "focus", "focustarget", "pet" }) do
+		False(_G["PugUnitFrames_" .. kind]:IsShown(), kind .. " is for its own unit again")
+		Equal(kind, _G["PugUnitFrames_" .. kind]:GetAttribute("unit"))
+	end
+	False(PartyButton(ns, 1) and PartyButton(ns, 1):IsVisible() or false, "and the party's frames are away")
+	True(PugUnitFrames_player:IsShown())
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.blocked)
+end)
+
+Test("a fight ends the test before it locks the frames, and none begins in one", function()
+	local ns = Login()
+	ns.Units.SetTesting(true)
+	M.UpdateUnitWatch()
+	True(PugUnitFrames_target:IsShown())
+	M.SetCombat(true)
+	False(ns.Units.IsTesting())
+	Equal("target", PugUnitFrames_target:GetAttribute("unit"), "in a fight the target's frame is for the target")
+	M.UpdateUnitWatch()
+	False(PugUnitFrames_target:IsShown())
+	SlashCmdList.PUGUNITFRAMES("test")
+	False(ns.Units.IsTesting())
+	True(Printed("Frames cannot be tested during a fight."))
+	M.SetCombat(false)
+	False(ns.Units.IsTesting())
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.blocked)
+end)
+
+Test("the test has a button on the general page, beside the one that unlocks the frames", function()
+	local ns = Login()
+	Settings.OpenToCategory(ns.Options.category:GetID())
+	local button = ns.Options.pages.general.test
+	Equal("Show every frame (test)", button:GetText())
+	button:Click()
+	True(ns.Units.IsTesting())
+	Equal("End the test", button:GetText())
+	button:Click()
+	False(ns.Units.IsTesting())
+	Equal("Show every frame (test)", button:GetText())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("in a party the test leaves the party's frames to the party", function()
+	local ns = Login()
+	Party(2)
+	ns.Units.SetTesting(true)
+	local header = ns.Group.Get("party")
+	False(header:GetAttribute("showPlayer"), "the player is not put among them")
+	Equal("party1", PartyButton(ns, 1):GetAttribute("unit"))
+	ns.Units.SetTesting(false)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a screen that has its size by the login has every frame built in its place there and then", function()
+	PugUnitFramesDB = OwnArrangement()
+	Player()
+	UIParent.width, UIParent.height = 1365, 768
+	local ns = LoadAddon()
+	M.Fire("ADDON_LOADED", "PugUnitFrames")
+	UIParent.width, UIParent.height = 2134, 1200
+	M.Fire("PLAYER_LOGIN")
+	Near(-901, PugUnitFrames_focustarget.anchors[1][4], "before the world is entered")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a new frame's place chosen on the unscaled screen is chosen again even where it lies on nothing", function()
+	PugUnitFramesDB = OwnArrangement({ player = { x = 0, y = -300 } }) -- nobody where the frame used to be pulled in to
+	local ns = LateLogin(2134, 1200, "with an event")
+	Equal(-901, ns.db.units.focustarget.x, "over the focus frame, not where the unscaled screen ended")
+	AllSeen(ns, "the player elsewhere")
 end)

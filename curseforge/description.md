@@ -59,6 +59,7 @@ Type **/pug unlock** and a green handle appears on every frame: drag one to move
 Type **/pug** for the options.
 
 - **/pug unlock** shows the handles; **/pug lock** puts them away.
+- **/pug test** shows every frame that is switched on with you on it, so you can see where each one stands. The same again ends it.
 - **/pug reset player** (or target, targettarget, focus, focustarget, pet, party, partypet, raid, all) puts a frame back where and how it started.
 - **/pug profile** gives you your settings as text, and takes someone else's.
 - **/pug status** tells you the version and lists any error the addon caught. That is what to send when something looks wrong.

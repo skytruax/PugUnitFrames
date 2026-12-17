@@ -98,17 +98,64 @@ function Units.Spawn()
 	Units.ApplyLayout()
 end
 
--- For /pug status: whether the focus's target has its frame, where that was put, and whether it
--- is up right now (it is there only while there is a focus that has a target).
+-- For /pug status: whether the focus's target has its frame, where that was put, whether it is up
+-- right now and why not, and whether it lies on another frame.
 function Units.FocusTargetStatus()
+	local L = ns.L
 	local cfg, frame = ns.db.units.focustarget, frames.focustarget
 	if not cfg.enabled then
-		return ns.L["frame switched off"]
+		return L["frame switched off"]
 	elseif not frame then
-		return ns.L["not built yet (waiting for the fight to end)"]
+		return L["not built yet (waiting for the fight to end)"]
 	end
-	return ns.L["at %d, %d"]:format(cfg.x, cfg.y) .. ", " .. (frame:IsVisible() and ns.L["on screen"] or ns.L["not on screen"])
+	local state = L["not on screen"]
+	if frame:IsVisible() then
+		state = L["on screen"]
+	elseif not UnitExists("focus") then
+		state = L["not on screen: you have no focus"]
+	elseif not UnitExists("focustarget") then
+		state = L["not on screen: your focus has no target"]
+	end
+	local other = ns.Defaults.LiesOn(ns.db.units, "focustarget")
+	return L["at %d, %d"]:format(cfg.x, cfg.y) .. ", " .. state .. (other and ", " .. L["lies on:"] .. " " .. ns.Defaults.Label(other) or "")
 end
+
+---------------------------------------------------------------------------
+-- Showing every frame for a look
+---------------------------------------------------------------------------
+-- Most frames are there only while there is someone to show on them, and for some (the focus's
+-- target) that takes arranging. While testing, every one of them that is switched on shows the
+-- player instead, where and as it will stand; Group.lua does the same for the groups. A frame's
+-- unit can only be changed out of combat, so a fight ends the test: the game announces one
+-- before it locks the frames.
+local testing = false
+
+function Units.IsTesting()
+	return testing
+end
+
+function Units.SetTesting(on)
+	if on and (InCombatLockdown() or not ns.IsBuilt()) then
+		ns.Print(ns.L["Frames cannot be tested during a fight. Try again when it is over."])
+		return
+	end
+	if testing == on then
+		return
+	end
+	testing = on
+	ns.RunOutOfCombat("testing", function()
+		for kind, frame in pairs(frames) do
+			frame:SetAttribute("unit", testing and "player" or kind)
+		end
+		ns.Refresh()
+	end)
+	ns.Print(on and ns.L["Every frame that is switched on is shown now, with you on it. /pug test ends it, and so does a fight."] or ns.L["The test is over: frames show who they are for again."])
+	ns.Options.Sync()
+end
+
+ns.On("PLAYER_REGEN_DISABLED", function()
+	Units.SetTesting(false)
+end)
 
 ---------------------------------------------------------------------------
 -- When a frame comes to show someone else

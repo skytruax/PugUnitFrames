@@ -144,6 +144,7 @@ end)
 ---------------------------------------------------------------------------
 -- PugUnitFramesDB = {                      -- shared by every character on the account
 --     schema   = 3,                        -- how the profiles are laid out; 1 was version 0.2, 2 was 0.3.0 to 0.3.2
+--     placesChecked = true,                -- loaded by 0.3.15 or later, which chooses starting places by the real screen
 --     profiles = { [name] = profile },     -- every setting lives in a profile (Defaults.lua)
 -- }
 -- PugUnitFramesCharDB = { profile = name } -- per character: which profile it uses
@@ -172,11 +173,16 @@ local function LoadDatabase()
 	-- with no number, or one that is not a number, is read as the oldest layout.
 	local from = type(saved.schema) == "number" and saved.schema or 1
 	saved.schema = SCHEMA
+	local placesChecked = saved.placesChecked == true
+	saved.placesChecked = true
 	for name, profile in pairs(saved.profiles) do
 		if not ns.IsProfileName(name) or type(profile) ~= "table" then
 			saved.profiles[name] = nil
 		else
 			ns.Defaults.Sanitize(ns.Defaults.Migrate(profile, from))
+			if not placesChecked then
+				ns.Defaults.Doubt(profile)
+			end
 		end
 	end
 
@@ -257,6 +263,8 @@ ns.On("PLAYER_LOGIN", function()
 	if C_AddOns.IsAddOnLoaded(OLD_NAME) then
 		ns.Print("|cffff4040" .. L["Free Unit Frames, this addon's old name, is still installed and is drawing a second set of frames. Delete the FreeUnitFrames folder from Interface\\AddOns and reload."] .. "|r")
 	end
+	-- The screen has its size now, which it had not when the settings were loaded.
+	ns.Try(ns.Defaults.Settle)
 	ns.Style.Apply()
 	-- A reload in the middle of a fight starts in combat: the frames are then made when it ends.
 	ns.RunOutOfCombat("build", function()
@@ -271,6 +279,19 @@ ns.On("PLAYER_LOGIN", function()
 	end)
 	ns.Options.Register()
 end)
+
+-- The screen's size can still change after that: the player's interface scale may come later than
+-- the login, and can be changed at any time. The frames whose place is this addon's choice, not
+-- the player's, are placed for it again.
+local function OnScreenSize()
+	local fine, moved = ns.Try(ns.Defaults.Settle)
+	if fine and moved then
+		ns.Refresh()
+	end
+end
+ns.On("PLAYER_ENTERING_WORLD", OnScreenSize)
+ns.On("UI_SCALE_CHANGED", OnScreenSize)
+ns.On("DISPLAY_SIZE_CHANGED", OnScreenSize)
 
 ---------------------------------------------------------------------------
 -- /pug
@@ -320,6 +341,7 @@ local function Help()
 	ns.Print("  /pug  -  " .. L["open the options"])
 	ns.Print("  /pug unlock  -  " .. L["show the handles and drag the frames"])
 	ns.Print("  /pug lock  -  " .. L["put the handles away"])
+	ns.Print("  /pug test  -  " .. L["show every frame for a look, and end it again"])
 	ns.Print("  /pug reset <" .. table.concat(ns.Defaults.KINDS, "|") .. "|all>  -  " .. L["put a frame back where and how it started"])
 	ns.Print("  /pug profile  -  " .. L["copy your settings out, or paste a set in"])
 	ns.Print("  /pug status  -  " .. L["version, what the game is sealing, and any errors"])
@@ -350,6 +372,8 @@ local function OnSlash(message)
 		ns.Movers.SetLocked(false)
 	elseif command == "lock" then
 		ns.Movers.SetLocked(true)
+	elseif command == "test" then
+		ns.Units.SetTesting(not ns.Units.IsTesting())
 	elseif command == "reset" then
 		Reset(rest)
 	elseif command == "profile" or command == "profiles" then

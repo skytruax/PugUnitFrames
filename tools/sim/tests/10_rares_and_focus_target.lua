@@ -106,7 +106,7 @@ test("the focus's target has a frame beside the focus frame, which the game show
 	A_Admin.ClearFocus()
 	Tick()
 	assertFalse(frame:IsShown(), "no focus, no frame")
-	assertEquals(("Target of focus: at %d, %d, not on screen."):format(cfg.x, cfg.y), StatusLine("Target of focus"))
+	assertEquals(("Target of focus: at %d, %d, not on screen: you have no focus."):format(cfg.x, cfg.y), StatusLine("Target of focus"))
 	A_Admin.SetFocus("Morgash", 12, 9)
 	Tick()
 	assertTrue(PugUnitFrames_focus:IsShown(), "the focus has its frame")

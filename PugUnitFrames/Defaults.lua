@@ -490,9 +490,11 @@ function Defaults.Sanitize(profile)
 	end
 	if petsAreNew then
 		Defaults.BesideParty(units)
+		Defaults.Remember(profile, "partypet")
 	end
 	if focusTargetIsNew then
 		Defaults.BesideFocus(units)
+		Defaults.Remember(profile, "focustarget")
 	end
 	return profile
 end
@@ -555,20 +557,53 @@ function Defaults.BesideParty(units)
 	PullIn("partypet", pets)
 end
 
--- Where a frame stands and how much room it takes with what stands out from its plate (rows of
--- icons, a cast bar), in screen units from the middle of the screen: left, right, bottom, top.
--- For a group that is the room a full one takes.
-local function Reach(kind, cfg)
+-- Where a frame's plate stands, in screen units from the middle of the screen: left, right,
+-- bottom, top. For a group that is the room a full one takes.
+local function Plate(kind, cfg)
 	local point, x, y, width, height = ns.Movers.Footprint(kind, cfg)
 	local left = (point == "CENTER" and x - width / 2) or (point:find("LEFT") and x) or x - width
 	local top = (point == "CENTER" and y + height / 2) or (point:find("TOP") and y) or y + height
-	local right, bottom = left + width, top - height
+	return left, left + width, top - height, top
+end
+
+-- The same with what stands out from the plate (rows of icons, a cast bar).
+local function Reach(kind, cfg)
+	local left, right, bottom, top = Plate(kind, cfg)
 	if Defaults.GROUPED[kind] then
 		return left, right, bottom, top
 	end
 	local room, scale = ns.Elements.Auras.Room(cfg), cfg.scale
 	local under = room.below + (cfg.castbar and cfg.castHeight + 3 or 0)
 	return left - room.left * scale, right + room.right * scale, bottom - under * scale, top + room.above * scale
+end
+
+-- The frames that start beside another one, wherever that one stands.
+local BESIDE = { partypet = "party", focustarget = "focus" }
+
+-- Whether what lies between these sides is whole on the screen, `margin` inside its edges.
+local function OnScreen(left, right, bottom, top, margin)
+	local halfWidth, halfHeight = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
+	return left >= -halfWidth + margin and right <= halfWidth - margin and bottom >= -halfHeight + margin and top <= halfHeight - margin
+end
+
+-- The first frame that is switched on and stands between these sides, where a frame of this kind
+-- is or would be. The frame it belongs beside is not counted: whoever tucks a focus's target
+-- into the corner of the focus frame means to.
+local function InTheWay(units, kind, left, right, bottom, top)
+	for _, other in ipairs(Defaults.KINDS) do
+		if other ~= kind and other ~= BESIDE[kind] and units[other].enabled then
+			local otherLeft, otherRight, otherBottom, otherTop = Reach(other, units[other])
+			if left < otherRight and right > otherLeft and bottom < otherTop and top > otherBottom then
+				return other
+			end
+		end
+	end
+	return nil
+end
+
+-- For /pug status: the frame that a frame lies on (or under) with the settings in use, if any.
+function Defaults.LiesOn(units, kind)
+	return InTheWay(units, kind, Plate(kind, units[kind]))
 end
 
 -- Where the focus's target starts: beside the focus frame, wherever that stands, as the target's
@@ -600,29 +635,12 @@ function Defaults.BesideFocus(units)
 		{ Side(-outward), level },
 	}
 
-	local halfWidth, halfHeight = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
-	local function OnScreen(x, y)
-		return x - width / 2 >= -halfWidth + SIDE_MARGIN and x + width / 2 <= halfWidth - SIDE_MARGIN
-			and y - height / 2 >= -halfHeight + SIDE_MARGIN and y + height / 2 <= halfHeight - SIDE_MARGIN
-	end
-	local function Clear(x, y)
-		for _, kind in ipairs(Defaults.KINDS) do
-			local other = units[kind]
-			if kind ~= "focustarget" and kind ~= "focus" and other.enabled then
-				local otherLeft, otherRight, otherBottom, otherTop = Reach(kind, other)
-				if x - width / 2 < otherRight and x + width / 2 > otherLeft
-					and y - height / 2 < otherTop and y + height / 2 > otherBottom then
-					return false
-				end
-			end
-		end
-		return true
-	end
-
 	local chosen, taken
 	for _, place in ipairs(places) do
-		if OnScreen(place[1], place[2]) then
-			if Clear(place[1], place[2]) then
+		local x, y = place[1], place[2]
+		local from, to, low, high = x - width / 2, x + width / 2, y - height / 2, y + height / 2
+		if OnScreen(from, to, low, high, SIDE_MARGIN) then
+			if not InTheWay(units, "focustarget", from, to, low, high) then
 				chosen = place
 				break
 			end
@@ -650,29 +668,103 @@ local function WideFits(units)
 	return true
 end
 
--- The frames that start beside another one, wherever that one stands.
-local FOLLOWS = { partypet = true, focustarget = true }
-
-local function FitToScreen(profile, only)
-	local wide = WideFits(profile.units)
-	for kind, cfg in pairs(profile.units) do
+-- Puts the frames of these kinds (a table with a true for each) where they start on this screen.
+local function Arrange(units, kinds)
+	local wide = WideFits(units)
+	for kind, cfg in pairs(units) do
 		-- The party's pets and the focus's target have no place of their own in either
 		-- arrangement: they go by the party and by the focus.
-		if not FOLLOWS[kind] and (not only or kind == only) then
-			if wide then
-				cfg.x, cfg.y = WIDE_PLACES[kind].x, WIDE_PLACES[kind].y
-			end
+		if kinds[kind] and not BESIDE[kind] then
+			local place = wide and WIDE_PLACES[kind] or Defaults.UNITS[kind]
+			cfg.x, cfg.y = place.x, place.y
 			PullIn(kind, cfg)
 		end
 	end
-	if not only or only == "partypet" then
-		Defaults.BesideParty(profile.units)
+	if kinds.partypet then
+		Defaults.BesideParty(units)
 	end
 	-- After the pets, which are among the frames it keeps clear of.
-	if not only or only == "focustarget" then
-		Defaults.BesideFocus(profile.units)
+	if kinds.focustarget then
+		Defaults.BesideFocus(units)
+	end
+end
+
+local function FitToScreen(profile, only)
+	local kinds = {}
+	for _, kind in ipairs(Defaults.KINDS) do
+		kinds[kind] = not only or kind == only
+	end
+	Arrange(profile.units, kinds)
+	for _, kind in ipairs(Defaults.KINDS) do
+		if kinds[kind] then
+			Defaults.Remember(profile, kind)
+		end
 	end
 	return profile
+end
+
+---------------------------------------------------------------------------
+-- Starting places, once the screen is known
+---------------------------------------------------------------------------
+-- Settings are loaded before the game has applied the player's interface scale, and until it has,
+-- it gives the size of an unscaled screen. A place worked out from that is wrong for everyone who
+-- plays at another scale: on the author's own screen (2134 units wide, 1365 without the scale)
+-- 0.3.13 and 0.3.14 took every place around the focus frame for one off the screen, and put the
+-- focus's target where it had pulled it back in to, on top of the player's frame.
+--
+-- So the places this addon chose are remembered, for as long as the player leaves them alone, and
+-- chosen again when the screen's size is known (at login) or changes (Core.lua calls Settle).
+local chosen = setmetatable({}, { __mode = "k" }) -- [profile] = { [kind] = { x, y, growth, saved } }
+
+-- Remembers that the place this frame has now is this addon's choice. With `doubtful` it may be
+-- the player's: a place that was saved by a version that could get it wrong.
+function Defaults.Remember(profile, kind, doubtful)
+	local cfg = profile.units[kind]
+	chosen[profile] = chosen[profile] or {}
+	chosen[profile][kind] = {
+		x = cfg.x, y = cfg.y, growth = cfg.growth,
+		saved = doubtful and { x = cfg.x, y = cfg.y, growth = cfg.growth } or nil,
+	}
+end
+
+-- For a profile from 0.3.12 to 0.3.14, as it is loaded: the two frames that could be put in a
+-- wrong place are looked at once the screen is known, and stay where they are if that is sound.
+function Defaults.Doubt(profile)
+	for kind in pairs(BESIDE) do
+		if not (chosen[profile] and chosen[profile][kind]) then
+			Defaults.Remember(profile, kind, true)
+		end
+	end
+end
+
+-- Chooses the remembered places again for the screen as it is now. Returns whether a frame of the
+-- profile in use has moved.
+function Defaults.Settle()
+	local moved = false
+	for profile, places in pairs(chosen) do
+		local units, kinds = profile.units, {}
+		for kind, place in pairs(places) do
+			local cfg = units[kind]
+			if cfg.x ~= place.x or cfg.y ~= place.y or cfg.growth ~= place.growth then
+				places[kind] = nil -- the player has put it somewhere since: it is theirs now
+			elseif place.saved then
+				cfg.x, cfg.y, cfg.growth = place.saved.x, place.saved.y, place.saved.growth
+				local left, right, bottom, top = Plate(kind, cfg)
+				kinds[kind] = not OnScreen(left, right, bottom, top, -1) or InTheWay(units, kind, left, right, bottom, top) ~= nil
+			else
+				kinds[kind] = true
+			end
+		end
+		Arrange(units, kinds)
+		for kind, place in pairs(places) do
+			local cfg = units[kind]
+			if cfg.x ~= place.x or cfg.y ~= place.y or cfg.growth ~= place.growth then
+				place.x, place.y, place.growth = cfg.x, cfg.y, cfg.growth
+				moved = moved or profile == ns.db
+			end
+		end
+	end
+	return moved
 end
 
 -- A profile as a new player gets it.

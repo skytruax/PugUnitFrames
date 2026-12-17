@@ -172,8 +172,10 @@ local function Configure(header, kind)
 	if kind == "party" then
 		header:SetAttribute("showParty", true)
 		header:SetAttribute("showRaid", false)
-		header:SetAttribute("showSolo", cfg.showSolo)
-		header:SetAttribute("showPlayer", cfg.showPlayer)
+		-- (While the frames are being tested, alone as well, with the player on it: Units.lua.)
+		local alone = ns.Units.IsTesting() and ns.Sealed.GroupSize() == 0
+		header:SetAttribute("showSolo", cfg.showSolo or alone)
+		header:SetAttribute("showPlayer", cfg.showPlayer or alone)
 		-- Where the player stands among them, where the player is included. The game lists a
 		-- party with the player first. Last is that list read backwards, which is all the header
 		-- offers: the others then stand in the opposite order too.
@@ -194,7 +196,7 @@ local function Configure(header, kind)
 	else
 		header:SetAttribute("showRaid", true)
 		header:SetAttribute("showParty", false)
-		header:SetAttribute("showSolo", false)
+		header:SetAttribute("showSolo", ns.Units.IsTesting() and ns.Sealed.GroupSize() == 0)
 		header:SetAttribute("showPlayer", true)
 		header:SetAttribute("groupFilter", RAID_GROUPS)
 		header:SetAttribute("groupBy", "GROUP")

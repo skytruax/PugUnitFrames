@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.15
+
+Fixed:
+
+- **The focus's target can be seen.** For anyone who plays at an interface scale of their own, the frame could start on top of another frame: on the author's screen it lay on the player's. The addon chose its place while the game was still loading, before the interface scale was applied, and so for a screen of the wrong size. Places are now chosen once the screen has its size. If 0.3.13 or 0.3.14 left the frame on top of another frame or off the screen, it is put right at your next login, beside your focus frame. A place that is clear stays as it is.
+- **The same for your party's pets and for new players.** The pets' frames get the same one-time check. A new player on a wide screen now gets the wide arrangement that was meant for it; up to now it was the close one.
+
+New:
+
+- **See every frame without needing anyone on it.** `/pug test`, or "Show every frame (test)" in the options, shows every frame that is switched on with you on it: the target, the focus, the focus's target, the pet, and one party frame if you are alone. Do it again to end it. A fight ends it too.
+
+Good to know:
+
+- The focus's target has a frame only while you have a focus and your focus has a target. The "Target of focus" line of `/pug status` now says which of the two is missing, and whether the frame lies on another one.
+- If you had put the focus's target on top of another frame on purpose, it is moved once by this update. Drag it back and it stays.
+
 ## v0.3.14
 
 New:

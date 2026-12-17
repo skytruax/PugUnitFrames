@@ -225,6 +225,7 @@ local function SyncGeneral()
 		control:Sync()
 	end
 	general.lock:SetText(ns.db.locked and L["Unlock frames to move them"] or L["Lock frames"])
+	general.test:SetText(ns.Units.IsTesting() and L["End the test"] or L["Show every frame (test)"])
 	general.profile:SetText(L["Profile"] .. ": |cffffffff" .. ns.profileName .. "|r")
 	general.reload:SetShown(ns.Blizzard.NeedsReload())
 	general.reloadNote:SetShown(ns.Blizzard.NeedsReload())
@@ -244,6 +245,10 @@ local function BuildGeneral(panel)
 		SyncGeneral()
 	end)
 	general.lock:Place(16, y)
+	general.test = MakeButton(panel, "", 230, function()
+		ns.Units.SetTesting(not ns.Units.IsTesting())
+	end)
+	general.test:Place(252, y)
 	y = y - 38
 
 	MakeHeading(panel, L["Look"], 16, y)

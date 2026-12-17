@@ -164,6 +164,7 @@ which is for when your own are on the player frame.
 | `/pug` | open the options |
 | `/pug unlock` | show a green box on every frame; drag one to move its frame |
 | `/pug lock` | put the boxes away |
+| `/pug test` | show every frame that is switched on with you on it, for a look; again to end it |
 | `/pug reset <frame\|all>` | put a frame back where and how it started (`player`, `target`, `targettarget`, `focus`, `focustarget`, `pet`, `party`, `partypet`, `raid`) |
 | `/pug profile` | your settings as text to copy; paste someone else's to bring them in as a new profile |
 | `/pug status` | version, what the game is sealing right now, and any errors caught this session |
