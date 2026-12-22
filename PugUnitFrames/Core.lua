@@ -303,42 +303,84 @@ ns.On("DISPLAY_SIZE_CHANGED", OnScreenSize)
 -- FreeControl hides the same tune behind the same presses, and where both are installed each of
 -- them sees every press. So the two share one global, the time until which the tune is playing:
 -- whichever comes to the last press first sets it and plays, the other finds it set and stays
--- quiet. FreeControl 1.10.1 and 1.10.2 play without looking at it, so beside one of those the
--- tune is left to FreeControl, unless a press was made on the keyboard: up to 1.10.3 FreeControl
--- looks at the controller alone.
+-- quiet.
 local TUNE = "Feather.ogg"
 local TUNE_CHANNEL = "Master" -- the main channel: heard with Sound Effects switched off too
 local TUNE_LENGTH = 12 -- seconds, rounded up
 local PRESS_TIME = 2   -- seconds a press may come after the one before it
 -- Up Up Down Down Left Right Left Right B A.
 local CODE = { "U", "U", "D", "D", "L", "R", "L", "R", "B", "A" }
--- What a key says towards the code. A controller button that says nothing is a wrong press. Of
--- the keyboard only these six keys are looked at.
+-- What a key says towards the code. No other key or button is looked at, so none can get in
+-- the way.
 local PAD_SAYS = { PADDUP = "U", PADDDOWN = "D", PADDLEFT = "L", PADDRIGHT = "R", PAD2 = "B", PAD1 = "A" }
 local KEYBOARD_SAYS = { UP = "U", DOWN = "D", LEFT = "L", RIGHT = "R", B = "B", A = "A" }
-local PAD_KEYS = {
-	"PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2", "PAD3", "PAD4",
-	"PADLTRIGGER", "PADRTRIGGER", "PADLSHOULDER", "PADRSHOULDER", "PADLSTICK", "PADRSTICK",
-	"PADBACK", "PADFORWARD", "PADPADDLE1", "PADPADDLE2", "PADPADDLE3", "PADPADDLE4",
-}
-local KEYBOARD_KEYS = { "UP", "DOWN", "LEFT", "RIGHT", "B", "A" }
+local WATCHED = { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2", "UP", "DOWN", "LEFT", "RIGHT", "B", "A" }
+local PAD_BUTTONS = 6
 local FREECONTROL = "FreeControl"
-local PLAYS_UNASKED = { ["1.10.1"] = true, ["1.10.2"] = true }
 local held = {}     -- [key] = true while it is down
 local matched = 0   -- presses of the code made so far
-local fromPad = {}  -- [n] = whether the n-th of them was made on the controller
+local firstFace     -- the controller button that was taken for B, the ninth press
 local lastPress = 0 -- when the last one was made
 -- For /pug tune: what was seen of the presses since the addon was loaded.
-local mostMatched, lastSeen = 0, nil
+local mostMatched = 0
+local seen = {}     -- the last presses seen, oldest first
+local SEEN_KEPT = 12
 
--- A Nintendo pad has B and A the other way round. The game says how the pad in use is lettered,
--- which is what its own controller icons go by.
-local function LetteredInReverse()
-	if not (C_GamePad and C_GamePad.GetActiveDeviceID and C_GamePad.GetDeviceMappedState) then
-		return false
+-- Two ways to learn that a controller button is down. The game answers for one as for a key of
+-- the keyboard, which is how Blizzard's own controller code asks. And the controller reports
+-- its buttons itself. On one player's game the keyboard's keys were seen and the controller's
+-- buttons were not, so the controller's own report is asked for as well, for each button until
+-- the game has been seen to answer for it.
+local keysSee = {}       -- [key] = true: the game has answered yes for that controller button
+local keysSeeCount = 0
+local stateFails = false -- asking the controller went wrong: said once, and not tried again
+local places = {}        -- [key] = where that button stands in the controller's own list
+local placesName, placesCount
+
+-- The game numbers a controller's buttons from 0 where it names them, and hands their state out
+-- as a list that starts at 1 (Blizzard's own controller code says so of the sticks, which are
+-- told the same way). A button whose number does not lead back to its name, or that has no
+-- place in the list, is left out.
+local function AskController()
+	local state = C_GamePad.GetDeviceMappedState()
+	if not state then
+		return nil
 	end
-	local state = C_GamePad.GetDeviceMappedState(C_GamePad.GetActiveDeviceID())
-	return state ~= nil and state.labelStyle == "Reverse"
+	if state.name ~= placesName or state.buttonCount ~= placesCount then
+		places, placesName, placesCount = {}, state.name, state.buttonCount
+		for key in pairs(PAD_SAYS) do
+			local number = C_GamePad.ButtonBindingToIndex(key)
+			if number and C_GamePad.ButtonIndexToBinding(number) == key and type(state.buttons[number + 1]) == "boolean" then
+				places[key] = number + 1
+			end
+		end
+	end
+	return state
+end
+
+-- The controller's own report, while it is still wanted and can be had.
+local function ControllerState()
+	if keysSeeCount == PAD_BUTTONS or stateFails
+		or not (C_GamePad and C_GamePad.GetDeviceMappedState and C_GamePad.ButtonBindingToIndex and C_GamePad.ButtonIndexToBinding) then
+		return nil
+	end
+	local asked, state = ns.Try(AskController)
+	if not asked then
+		stateFails = true -- reported like any other error; the game is still asked about the keys
+		return nil
+	end
+	return state
+end
+
+local function IsDown(key, state)
+	if IsKeyDown(key) then
+		if PAD_SAYS[key] and not keysSee[key] then
+			keysSee[key], keysSeeCount = true, keysSeeCount + 1
+		end
+		return true
+	end
+	local place = state and not keysSee[key] and places[key]
+	return place and state.buttons[place] == true or false
 end
 
 local function TuneIsPlaying(now)
@@ -350,14 +392,7 @@ end
 -- tried in the game, so that line says what this addon made of it.
 local tuneNote
 
--- padOnly: every one of the ten presses was made on the controller.
-local function PlayTune(now, padOnly)
-	-- A FreeControl that plays without asking has counted these presses too, and is playing:
-	-- but only if all of them were on the controller, the one thing it looks at.
-	if padOnly and C_AddOns.IsAddOnLoaded(FREECONTROL) and PLAYS_UNASKED[C_AddOns.GetAddOnMetadata(FREECONTROL, "Version")] then
-		tuneNote = L["left to FreeControl"]
-		return
-	end
+local function PlayTune(now)
 	if PlaySoundFile(ns.ART .. TUNE, TUNE_CHANNEL) then
 		_G.FeatherTunePlayingUntil = now + TUNE_LENGTH
 		tuneNote = L["played"]
@@ -373,21 +408,20 @@ end
 
 -- The same rules as FreeControl's, press for press.
 local function WatchKeys()
+	local state = ControllerState()
 	-- Until the first Up there are two keys to ask about. A key that is held counts once.
-	if matched == 0 and not IsKeyDown("PADDUP") and not IsKeyDown("UP") then
+	if matched == 0 and not IsDown("PADDUP", state) and not IsDown("UP") then
 		held.PADDUP, held.UP = nil, nil
 		return
 	end
 	local now = GetTime()
 	local pressedKey, presses = nil, 0
-	for _, keys in ipairs({ PAD_KEYS, KEYBOARD_KEYS }) do
-		for _, key in ipairs(keys) do
-			local down = IsKeyDown(key)
-			if down and not held[key] then
-				pressedKey, presses = key, presses + 1
-			end
-			held[key] = down or nil
+	for _, key in ipairs(WATCHED) do
+		local down = IsDown(key, state)
+		if down and not held[key] then
+			pressedKey, presses = key, presses + 1
 		end
+		held[key] = down or nil
 	end
 	if now - lastPress > PRESS_TIME then
 		matched = 0 -- too slow: the next press starts over
@@ -395,12 +429,21 @@ local function WatchKeys()
 	if not pressedKey then
 		return
 	end
-	lastSeen = pressedKey
-	local onPad = KEYBOARD_SAYS[pressedKey] == nil
+	seen[#seen + 1] = pressedKey
+	if #seen > SEEN_KEPT then
+		table.remove(seen, 1)
+	end
 	local said = KEYBOARD_SAYS[pressedKey] or PAD_SAYS[pressedKey]
-	-- A Nintendo pad has B and A the other way round. Asked only where it matters, at the end.
-	if matched >= 8 and (pressedKey == "PAD1" or pressedKey == "PAD2") and LetteredInReverse() then
-		said = said == "A" and "B" or "A"
+	-- A controller's B and A stand the other way round on a pad lettered the Nintendo way, and
+	-- what the game says of the lettering need not be what is printed on the pad in the
+	-- player's hands. So the controller's two may end the code in either order, as long as
+	-- they are two.
+	if pressedKey == "PAD1" or pressedKey == "PAD2" then
+		if matched == 8 then
+			said = "B"
+		elseif matched == 9 then
+			said = pressedKey ~= firstFace and "A" or nil
+		end
 	end
 	local expected = CODE[matched + 1]
 	if TuneIsPlaying(now) then
@@ -416,27 +459,20 @@ local function WatchKeys()
 		-- A wrong press starts over. Up is where the code starts, and a third Up in a row
 		-- still leaves two.
 		if presses == 1 and said == CODE[1] then
-			if matched == 2 then
-				fromPad[1] = fromPad[2]
-			else
-				matched = 1
-			end
-			fromPad[matched] = onPad
+			matched = matched == 2 and 2 or 1
 		else
 			matched = 0
 		end
 		return
 	end
 	matched = matched + 1
-	fromPad[matched] = onPad
+	if matched == 9 then
+		firstFace = PAD_SAYS[pressedKey] and pressedKey or nil
+	end
 	mostMatched = math.max(mostMatched, matched)
 	if matched == #CODE then
 		matched = 0
-		local padOnly = true
-		for index = 1, #CODE do
-			padOnly = padOnly and fromPad[index]
-		end
-		PlayTune(now, padOnly)
+		PlayTune(now)
 	end
 end
 
@@ -469,11 +505,24 @@ local function TuneTest()
 		facts[#facts + 1] = ("sound %s at volume %s"):format(tostring(C_CVar.GetCVar("Sound_EnableAllSound")), tostring(C_CVar.GetCVar("Sound_MasterVolume")))
 		facts[#facts + 1] = "controller input " .. tostring(C_CVar.GetCVar("GamePadEnable"))
 	end
-	if C_GamePad and C_GamePad.GetActiveDeviceID and C_GamePad.GetDeviceMappedState then
-		local state = C_GamePad.GetDeviceMappedState(C_GamePad.GetActiveDeviceID())
-		facts[#facts + 1] = "controller " .. (state and tostring(state.labelStyle) or "none")
+	if C_GamePad and C_GamePad.GetDeviceMappedState then
+		-- A controller that cannot be asked is said so, and the line is still printed.
+		local state
+		if not stateFails then
+			local asked, answer = ns.Try(C_GamePad.GetDeviceMappedState)
+			stateFails, state = not asked, asked and answer or nil
+		end
+		facts[#facts + 1] = "controller " .. (stateFails and "cannot be asked" or state and tostring(state.labelStyle) or "none")
 	end
-	facts[#facts + 1] = IsKeyDown and ("presses %d of %d, last %s"):format(mostMatched, #CODE, lastSeen or "none") or "keys cannot be asked about"
+	-- How the controller's six buttons have been read so far.
+	local inReport = 0
+	for _ in pairs(places) do
+		inReport = inReport + 1
+	end
+	facts[#facts + 1] = ("its buttons answered for by the game %d of %d, found in its own report %s"):format(
+		keysSeeCount, PAD_BUTTONS, stateFails and "(asking failed)" or ("%d of %d"):format(inReport, PAD_BUTTONS))
+	facts[#facts + 1] = IsKeyDown and ("most presses in a row %d of %d"):format(mostMatched, #CODE) or "keys cannot be asked about"
+	facts[#facts + 1] = "seen " .. (#seen > 0 and table.concat(seen, " ") or "none")
 	if C_AddOns.IsAddOnLoaded(FREECONTROL) then
 		facts[#facts + 1] = FREECONTROL .. " " .. tostring(C_AddOns.GetAddOnMetadata(FREECONTROL, "Version"))
 	end

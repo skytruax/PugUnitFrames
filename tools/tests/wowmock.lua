@@ -67,6 +67,10 @@ local M = {
 	addOnVersions = {},    -- [name] = the version that addon's .toc gives
 	keysDown = {},         -- [key] = true: a key or controller button held down (M.KeyDown, M.KeyUp)
 	padLabels = false,     -- how the controller in use is lettered: "Letters", "Shapes" or "Reverse" (Nintendo); false without one
+	padBlind = false,      -- the game answers no for every controller button asked about as a key (IsKeyDown)
+	padMisnamed = false,   -- the game's numbers do not lead back to the names it gave them
+	padStateFails = false, -- asking the controller for its state raises an error
+	padAsked = 0,          -- how often the controller was asked for its state
 	soundFiles = {},       -- sound files played, in order: { path =, channel = }
 	soundRefused = false,  -- the game will not play a sound file: PlaySoundFile answers false
 	cvars = { Sound_EnableAllSound = "1", Sound_MasterVolume = "0.8", GamePadEnable = "1" }, -- the game's settings, as text
@@ -319,15 +323,53 @@ function M.KeyUp(key) M.keysDown[key] = nil end
 function IsKeyDown(key)
 	Plain("IsKeyDown", key)
 	assert(type(key) == "string", "IsKeyDown needs the name of a key")
+	if M.padBlind and key:find("^PAD") then
+		return false
+	end
 	return M.keysDown[key] or false
 end
 
--- The controller in use and how its buttons are lettered. With no controller there is no state.
+-- The controller in use: how its buttons are lettered and which of them are down. With no
+-- controller there is no state. The game names a button by its number, counted from 0, and
+-- hands the buttons' state out as a list that starts at 1.
+local PAD_BUTTONS = {
+	"PADDUP", "PADDRIGHT", "PADDDOWN", "PADDLEFT", "PAD1", "PAD2", "PAD3", "PAD4", "PAD5", "PAD6",
+	"PADLSTICK", "PADRSTICK", "PADLSHOULDER", "PADRSHOULDER", "PADLTRIGGER", "PADRTRIGGER",
+	"PADFORWARD", "PADBACK", "PADSYSTEM", "PADSOCIAL", "PADPADDLE1", "PADPADDLE2", "PADPADDLE3", "PADPADDLE4",
+}
 C_GamePad = {
 	GetActiveDeviceID = function() return M.padLabels and 1 or nil end,
 	GetDeviceMappedState = function(deviceID)
 		Plain("GetDeviceMappedState", deviceID)
-		return M.padLabels and { labelStyle = M.padLabels } or nil
+		M.padAsked = M.padAsked + 1
+		assert(not M.padStateFails, "the controller's state cannot be had")
+		if not M.padLabels then
+			return nil
+		end
+		local buttons = {}
+		for place, name in ipairs(PAD_BUTTONS) do
+			buttons[place] = M.keysDown[name] == true
+		end
+		return {
+			name = "A controller", labelStyle = M.padLabels, buttonCount = #PAD_BUTTONS, axisCount = 0, stickCount = 0,
+			buttons = buttons, axes = {}, sticks = {},
+		}
+	end,
+	ButtonBindingToIndex = function(name)
+		Plain("ButtonBindingToIndex", name)
+		assert(type(name) == "string", "ButtonBindingToIndex needs the name of a button")
+		for place, button in ipairs(PAD_BUTTONS) do
+			if button == name then
+				return place - 1
+			end
+		end
+		return nil
+	end,
+	ButtonIndexToBinding = function(number)
+		Plain("ButtonIndexToBinding", number)
+		assert(type(number) == "number", "ButtonIndexToBinding needs a button's number")
+		-- A controller the game cannot map answers with the name of the button beside it.
+		return PAD_BUTTONS[number + 1 + (M.padMisnamed and 1 or 0)]
 	end,
 }
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.18
+
+Fixed:
+
+- **The hidden tune played from the keyboard but not from a controller.** Three things are different for the controller now. Its buttons are also read from the controller's own report, not only by asking the game about them as if they were keys. Its B and A may end the code either way round, because what the game says of a pad's lettering need not be what is printed on it. And no other controller button is looked at, so none can get in the way.
+
+Good to know:
+
+- `/pug tune` now also says how the controller's buttons were read and which presses were seen. If a controller still brings no tune: press the ten buttons, type `/pug tune`, and send the line it prints.
+- With FreeControl installed as well, update it to 1.10.5, which has the same fix. Beside FreeControl 1.10.1 or 1.10.2 the tune used to be left to FreeControl. It is now played here whatever version stands beside, so beside those two it can sound twice.
+
 ## v0.3.17
 
 Fixed:
