@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.16
+
+New:
+
+- **A little something for players with a controller and a good memory.** The tune FreeControl hides in the D-pad is hidden here too. Turn on Sound Effects.
+
+Good to know:
+
+- With FreeControl installed as well, the tune plays once, not twice: whichever addon comes to the last press first plays it and the other stays quiet. That takes FreeControl 1.10.3 or newer. Beside FreeControl 1.10.1 or 1.10.2, Pug Unit Frames leaves the tune to FreeControl.
+- The buttons are only looked at. None is bound or taken over, so each goes on doing what it does.
+- Once the presses have been made, `/pug status` has a new line, "Tune", that says what became of them: played, left to FreeControl, or could not be played. If the last press brings no tune, send that line, or say that it is missing.
+
 ## v0.3.15
 
 Fixed:

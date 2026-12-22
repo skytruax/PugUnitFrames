@@ -64,6 +64,11 @@ local M = {
 	clampedAtNought = false, -- the shield calculator calls no shield in no room "more than fits"
 	unknownFilters = {},   -- [word] = true: an aura filter word this client's containers do not know
 	loadedAddOns = {},     -- [name] = true: another addon that is loaded
+	addOnVersions = {},    -- [name] = the version that addon's .toc gives
+	keysDown = {},         -- [key] = true: a key or controller button held down (M.KeyDown, M.KeyUp)
+	padLabels = false,     -- how the controller in use is lettered: "Letters", "Shapes" or "Reverse" (Nintendo); false without one
+	soundFiles = {},       -- sound files played, in order: { path =, channel = }
+	soundRefused = false,  -- the game will not play a sound file: PlaySoundFile answers false
 	driven = {},           -- [frame] = the rule the game shows and hides it by (RegisterStateDriver)
 	keyDown = true,        -- the game's "cast on key down" setting, on unless the player changes it
 	modifiers = "",        -- the keys held during a click: "", "shift-", "ctrl-", "alt-"
@@ -294,10 +299,47 @@ C_UIFileAsset = {
 }
 
 C_AddOns = {
-	GetAddOnMetadata = function() return "0.0.0-test" end,
+	-- M.addOnVersions[name] is the version of an addon a scenario wants to be there besides this one.
+	GetAddOnMetadata = function(name, field)
+		if field == "Version" and M.addOnVersions[name] then
+			return M.addOnVersions[name]
+		end
+		return "0.0.0-test"
+	end,
 	-- M.loadedAddOns[name] = true for an addon a scenario wants to be there besides this one.
 	IsAddOnLoaded = function(name) return M.loadedAddOns[name] or false end,
 }
+
+-- A key or a controller button: the game says whether it is down right now. A scenario presses
+-- one with M.KeyDown and lets it go with M.KeyUp.
+function M.KeyDown(key) M.keysDown[key] = true end
+function M.KeyUp(key) M.keysDown[key] = nil end
+
+function IsKeyDown(key)
+	Plain("IsKeyDown", key)
+	assert(type(key) == "string", "IsKeyDown needs the name of a key")
+	return M.keysDown[key] or false
+end
+
+-- The controller in use and how its buttons are lettered. With no controller there is no state.
+C_GamePad = {
+	GetActiveDeviceID = function() return M.padLabels and 1 or nil end,
+	GetDeviceMappedState = function(deviceID)
+		Plain("GetDeviceMappedState", deviceID)
+		return M.padLabels and { labelStyle = M.padLabels } or nil
+	end,
+}
+
+-- A sound file of the game's or of an addon's: the game answers whether it will play it.
+function PlaySoundFile(path, channel)
+	Plain("PlaySoundFile", path, channel)
+	assert(type(path) == "string" or type(path) == "number", "PlaySoundFile needs a path or a file id")
+	if M.soundRefused then
+		return false
+	end
+	M.soundFiles[#M.soundFiles + 1] = { path = path, channel = channel }
+	return true, #M.soundFiles
+end
 PixelUtil = { GetNearestPixelSize = function(size) return size end }
 SlashCmdList = {}
 

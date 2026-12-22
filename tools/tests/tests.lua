@@ -6875,3 +6875,224 @@ Test("a new frame's place chosen on the unscaled screen is chosen again even whe
 	Equal(-901, ns.db.units.focustarget.x, "over the focus frame, not where the unscaled screen ended")
 	AllSeen(ns, "the player elsewhere")
 end)
+
+---------------------------------------------------------------------------
+-- A tune
+---------------------------------------------------------------------------
+-- Presses each controller button in turn and lets it go again, over a few frames.
+local function EnterCode(keys)
+	for key in keys:gmatch("%S+") do
+		M.KeyDown(key)
+		M.Advance(.05)
+		M.Advance(.05) -- another frame with the same button down is not another press
+		M.KeyUp(key)
+		M.Advance(.05)
+	end
+end
+local DIRECTIONS = "PADDUP PADDUP PADDDOWN PADDDOWN PADDLEFT PADDRIGHT PADDLEFT PADDRIGHT "
+
+Test("ten presses on a controller play the tune, and not again until it has ended", function()
+	local ns = Login()
+	SlashCmdList.PUGUNITFRAMES("status")
+	False(Printed("Tune:"), "nothing gives the tune away before it is found")
+	EnterCode(DIRECTIONS .. "PAD2")
+	Equal(0, #M.soundFiles, "not before the last press")
+	EnterCode("PAD1")
+	Equal(1, #M.soundFiles)
+	Equal("Interface\\AddOns\\PugUnitFrames\\Art\\Feather.wav", M.soundFiles[1].path)
+	Equal("SFX", M.soundFiles[1].channel)
+	Near(11.9, FeatherTunePlayingUntil - GetTime(), "FreeControl is told how long it plays")
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(1, #M.soundFiles, "no second copy over the first")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Tune: played."))
+	False(Printed("Tune: left to FreeControl."), "this addon is playing it: a press meanwhile changes nothing")
+	M.Advance(12)
+	EnterCode("PADDUP " .. DIRECTIONS .. "PAD2 PAD1")
+	Equal(2, #M.soundFiles, "again once it has ended, even with an Up too many")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Tune: played."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a pad lettered the Nintendo way ends the tune's presses with its own B then A", function()
+	M.padLabels = "Reverse"
+	local ns = Login()
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(0, #M.soundFiles, "that is A then B on this pad")
+	EnterCode(DIRECTIONS .. "PAD1 PAD2")
+	Equal(1, #M.soundFiles)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a wrong press, a slow one, two at once or a held one start the tune's presses over", function()
+	local ns = Login()
+	EnterCode(DIRECTIONS .. "PAD1 PAD2")            -- the last two the wrong way round
+	EnterCode(DIRECTIONS:sub(8) .. "PAD2 PAD1")     -- an Up short
+	EnterCode(DIRECTIONS .. "PADPADDLE1 PAD2 PAD1") -- another button in between
+	EnterCode(DIRECTIONS)
+	M.Advance(2.1)                                  -- too long a wait
+	EnterCode("PAD2 PAD1")
+	Equal(0, #M.soundFiles)
+
+	EnterCode(DIRECTIONS .. "PAD2")
+	M.KeyDown("PAD1")
+	M.KeyDown("PAD3")
+	M.Advance(.05)
+	M.KeyUp("PAD1")
+	M.KeyUp("PAD3")
+	M.Advance(.05)
+	Equal(0, #M.soundFiles, "two buttons at once are no press of the code")
+
+	-- The same with a button the addon asks about before the right one, so that only the
+	-- count of presses can tell the two apart.
+	EnterCode(DIRECTIONS .. "PAD2")
+	M.KeyDown("PADDLEFT")
+	M.KeyDown("PAD1")
+	M.Advance(.05)
+	M.KeyUp("PADDLEFT")
+	M.KeyUp("PAD1")
+	M.Advance(.05)
+	Equal(0, #M.soundFiles, "nor are two with the right one asked about last")
+
+	M.KeyDown("PADDUP")
+	for _ = 1, 4 do
+		M.Advance(.05)
+	end
+	M.KeyUp("PADDUP")
+	M.Advance(.05)
+	EnterCode(DIRECTIONS:sub(15) .. "PAD2 PAD1")
+	Equal(0, #M.soundFiles, "an Up held down is one Up")
+
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(1, #M.soundFiles, "and pressed right it plays")
+	Equal(0, #ns.GetProblems())
+end)
+
+-- How many of the lines printed so far hold `fragment`.
+local function Said(fragment)
+	local count = 0
+	for _, line in ipairs(M.printed) do
+		if line:find(fragment, 1, true) then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+Test("beside a FreeControl that keeps the same time, the tune plays once", function()
+	M.loadedAddOns.FreeControl = true
+	M.addOnVersions.FreeControl = "1.10.3"
+	-- FreeControl's watcher, made before this addon's and so run before it each frame. It comes
+	-- to the last press first, once.
+	local freeControlPlays = 0
+	CreateFrame("Frame"):SetScript("OnUpdate", function()
+		if freeControlPlays == 0 and IsKeyDown("PAD1") then
+			freeControlPlays = 1
+			FeatherTunePlayingUntil = GetTime() + 12
+		end
+	end)
+	local ns = Login()
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(1, freeControlPlays)
+	Equal(0, #M.soundFiles, "FreeControl is playing it: no second copy")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Tune: left to FreeControl."), "/pug status says this addon heard the presses too")
+
+	M.Advance(12)
+	EnterCode(DIRECTIONS .. "PAD2 PAD1") -- FreeControl sits this one out
+	Equal(1, #M.soundFiles, "left alone with the presses, this addon plays")
+	Near(11.9, FeatherTunePlayingUntil - GetTime(), "and FreeControl is told for how long")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Tune: played."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("beside a FreeControl that plays without asking, the tune is left to it", function()
+	M.loadedAddOns.FreeControl = true
+	local ns = Login()
+	for _, version in ipairs({ "1.10.1", "1.10.2" }) do
+		M.addOnVersions.FreeControl = version
+		EnterCode(DIRECTIONS .. "PAD2 PAD1")
+		Equal(0, #M.soundFiles, "beside FreeControl " .. version)
+	end
+	Equal(nil, FeatherTunePlayingUntil, "and this addon does not say it is playing")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Tune: left to FreeControl."))
+
+	M.addOnVersions.FreeControl = "1.10.0" -- from before FreeControl had the tune
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(1, #M.soundFiles, "an older FreeControl has no tune, so this addon plays")
+
+	M.Advance(12)
+	M.addOnVersions.FreeControl = "1.10.2"
+	M.loadedAddOns.FreeControl = nil -- installed, but switched off in the addon list
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(2, #M.soundFiles, "and so it does beside one that is not loaded")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a tune the game will not play is said once, and not again after FreeControl has said it", function()
+	M.soundRefused = true
+	local ns = Login()
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(0, #M.soundFiles)
+	Equal(1, Said("Could not play Feather.wav"))
+	Equal(nil, FeatherTunePlayingUntil, "nothing is playing, so the next try is not held up")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Tune: could not be played."))
+
+	-- FreeControl tried in the same frame, before this addon, and has said so.
+	local refuse = PlaySoundFile
+	PlaySoundFile = function(...)
+		FeatherTuneFailedAt = GetTime()
+		return refuse(...)
+	end
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(1, Said("Could not play Feather.wav"), "one of the two says it, not both")
+
+	PlaySoundFile = refuse
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(2, Said("Could not play Feather.wav"), "on its own again, this addon says it")
+
+	M.soundRefused = false
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(1, #M.soundFiles, "and it plays once the game will play it")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the tune's presses are looked at in a fight too, and nothing the game protects is touched", function()
+	local ns = Login()
+	M.SetCombat(true)
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(1, #M.soundFiles)
+	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a client that cannot be asked about a button has no tune and no error", function()
+	IsKeyDown = nil
+	local ns = Login()
+	M.KeyDown("PADDUP")
+	M.Advance(.05)
+	M.KeyUp("PADDUP")
+	M.Advance(.05)
+	Equal(0, #M.soundFiles)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("an error while looking at the pad is reported once and ends the tune's watching", function()
+	local ns = Login()
+	local asked = 0
+	IsKeyDown = function()
+		asked = asked + 1
+		error("the pad cannot be read")
+	end
+	for _ = 1, 3 do
+		M.Advance(.05)
+	end
+	Equal(1, asked, "the pad is not asked about again")
+	Equal(1, #ns.GetProblems(), "it is on record for /pug status")
+	Equal(1, #M.luaErrors, "and the game was told once")
+	wipe(M.luaErrors) -- this scenario's own doing, not a failure of it
+end)

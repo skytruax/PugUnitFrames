@@ -216,6 +216,20 @@ def check_art_is_all_there():
     assert not problems, "\n      ".join(problems)
 
 
+def check_sounds_are_all_there():
+    """Every sound file the code names is in the Art folder, and nothing there goes unplayed."""
+    kinds = (".wav", ".ogg", ".mp3")
+    named = set()
+    for _name, source in lua_sources():
+        for match in re.finditer(r'"([\w-]+\.(?:wav|ogg|mp3))"', source):
+            named.add(match.group(1))
+    present = {name for name in os.listdir(os.path.join(ADDON_DIR, "Art")) if name.lower().endswith(kinds)}
+    problems = ["named in the code but not in Art/: " + name for name in sorted(named - present)]
+    problems += ["in Art/ but never played: " + name for name in sorted(present - named)]
+    assert named, "the code names no sound file, so this check has stopped checking"
+    assert not problems, "\n      ".join(problems)
+
+
 def check_fonts_are_all_there():
     """Every font file the code names ships in Fonts/ with its licence beside it, and no other does."""
     named = set()
@@ -280,6 +294,7 @@ CHECKS = [
     ("source: every text has all its translations", check_translations_are_complete),
     ("source: the .toc and the folder agree", check_toc_matches_folder),
     ("source: the art the code names is the art that ships", check_art_is_all_there),
+    ("source: the sound the code names is the sound that ships", check_sounds_are_all_there),
     ("source: the font the code names ships, with its licence", check_fonts_are_all_there),
     ("source: every event listened for is one the client sends", check_events_exist),
     ("source: nothing names the tools it was made with", check_no_tool_names),
