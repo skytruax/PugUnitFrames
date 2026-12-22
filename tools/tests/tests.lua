@@ -6879,7 +6879,7 @@ end)
 ---------------------------------------------------------------------------
 -- A tune
 ---------------------------------------------------------------------------
--- Presses each controller button in turn and lets it go again, over a few frames.
+-- Presses each controller button or key in turn and lets it go again, over a few frames.
 local function EnterCode(keys)
 	for key in keys:gmatch("%S+") do
 		M.KeyDown(key)
@@ -6890,6 +6890,8 @@ local function EnterCode(keys)
 	end
 end
 local DIRECTIONS = "PADDUP PADDUP PADDDOWN PADDDOWN PADDLEFT PADDRIGHT PADDLEFT PADDRIGHT "
+local ARROWS = "UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT " -- the same on the keyboard
+local TUNE_FILE = "Interface\\AddOns\\PugUnitFrames\\Art\\Feather.ogg"
 
 Test("ten presses on a controller play the tune, and not again until it has ended", function()
 	local ns = Login()
@@ -6899,8 +6901,8 @@ Test("ten presses on a controller play the tune, and not again until it has ende
 	Equal(0, #M.soundFiles, "not before the last press")
 	EnterCode("PAD1")
 	Equal(1, #M.soundFiles)
-	Equal("Interface\\AddOns\\PugUnitFrames\\Art\\Feather.wav", M.soundFiles[1].path)
-	Equal("SFX", M.soundFiles[1].channel)
+	Equal("Interface\\AddOns\\PugUnitFrames\\Art\\Feather.ogg", M.soundFiles[1].path)
+	Equal("Master", M.soundFiles[1].channel, "the main channel: heard with Sound Effects off too")
 	Near(11.9, FeatherTunePlayingUntil - GetTime(), "FreeControl is told how long it plays")
 	EnterCode(DIRECTIONS .. "PAD2 PAD1")
 	Equal(1, #M.soundFiles, "no second copy over the first")
@@ -7037,7 +7039,7 @@ Test("a tune the game will not play is said once, and not again after FreeContro
 	local ns = Login()
 	EnterCode(DIRECTIONS .. "PAD2 PAD1")
 	Equal(0, #M.soundFiles)
-	Equal(1, Said("Could not play Feather.wav"))
+	Equal(1, Said("Could not play Feather.ogg"))
 	Equal(nil, FeatherTunePlayingUntil, "nothing is playing, so the next try is not held up")
 	SlashCmdList.PUGUNITFRAMES("status")
 	True(Printed("Tune: could not be played."))
@@ -7049,11 +7051,11 @@ Test("a tune the game will not play is said once, and not again after FreeContro
 		return refuse(...)
 	end
 	EnterCode(DIRECTIONS .. "PAD2 PAD1")
-	Equal(1, Said("Could not play Feather.wav"), "one of the two says it, not both")
+	Equal(1, Said("Could not play Feather.ogg"), "one of the two says it, not both")
 
 	PlaySoundFile = refuse
 	EnterCode(DIRECTIONS .. "PAD2 PAD1")
-	Equal(2, Said("Could not play Feather.wav"), "on its own again, this addon says it")
+	Equal(2, Said("Could not play Feather.ogg"), "on its own again, this addon says it")
 
 	M.soundRefused = false
 	EnterCode(DIRECTIONS .. "PAD2 PAD1")
@@ -7095,4 +7097,109 @@ Test("an error while looking at the pad is reported once and ends the tune's wat
 	Equal(1, #ns.GetProblems(), "it is on record for /pug status")
 	Equal(1, #M.luaErrors, "and the game was told once")
 	wipe(M.luaErrors) -- this scenario's own doing, not a failure of it
+end)
+
+Test("the arrow keys, then B and A, play the tune from the keyboard", function()
+	local ns = Login()
+	EnterCode(ARROWS .. "B")
+	Equal(0, #M.soundFiles, "not before the last press")
+	EnterCode("A")
+	Equal(1, #M.soundFiles)
+	Equal(TUNE_FILE, M.soundFiles[1].path)
+	Equal("Master", M.soundFiles[1].channel)
+	EnterCode(ARROWS .. "B A")
+	Equal(1, #M.soundFiles, "no second copy over the first")
+	M.Advance(12)
+	EnterCode(ARROWS .. "A B")
+	Equal(1, #M.soundFiles, "B then A, not A then B")
+	EnterCode(ARROWS:sub(4) .. "B A")
+	Equal(1, #M.soundFiles, "nor with an Up short")
+	EnterCode(ARROWS)
+	M.Advance(2.1)
+	EnterCode("B A")
+	Equal(1, #M.soundFiles, "nor with too long a wait")
+	EnterCode("UP " .. ARROWS .. "B A")
+	Equal(2, #M.soundFiles, "pressed right it plays again, even with an Up too many")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Tune: played."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the tune's presses may come from the controller and the keyboard mixed", function()
+	local ns = Login()
+	EnterCode("PADDUP UP PADDDOWN DOWN LEFT PADDRIGHT PADDLEFT RIGHT PAD2 A")
+	Equal(1, #M.soundFiles)
+
+	M.Advance(12)
+	M.padLabels = "Reverse" -- a pad lettered the Nintendo way
+	EnterCode(DIRECTIONS .. "B A")
+	Equal(2, #M.soundFiles, "on the keyboard B is B, however the controller is lettered")
+	M.Advance(12)
+	EnterCode(ARROWS .. "PAD1 PAD2")
+	Equal(3, #M.soundFiles, "and that controller's own B then A still end it")
+	M.Advance(12)
+	EnterCode(ARROWS .. "PAD2 PAD1")
+	Equal(3, #M.soundFiles, "its A then B do not")
+
+	EnterCode(ARROWS .. "B")
+	M.KeyDown("PADDLEFT")
+	M.KeyDown("A")
+	M.Advance(.05)
+	M.KeyUp("PADDLEFT")
+	M.KeyUp("A")
+	M.Advance(.05)
+	Equal(3, #M.soundFiles, "a key and a button at once are no press of the code")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("beside a FreeControl that looks at the controller alone, the tune's presses on the keyboard are this addon's to play", function()
+	M.loadedAddOns.FreeControl = true
+	M.addOnVersions.FreeControl = "1.10.2"
+	local ns = Login()
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(0, #M.soundFiles, "all ten on the controller: FreeControl has counted them and plays")
+	EnterCode(ARROWS .. "B A")
+	Equal(1, #M.soundFiles, "of the keyboard that FreeControl saw nothing")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Tune: played."))
+
+	M.Advance(12)
+	EnterCode(DIRECTIONS .. "PAD2 A")
+	Equal(2, #M.soundFiles, "nor did it count ten with one of them on the keyboard")
+
+	-- An Up on the keyboard and then two on the controller: the keyboard's is not one of the ten.
+	M.Advance(12)
+	EnterCode("UP PADDUP PADDUP " .. DIRECTIONS:sub(15) .. "PAD2 PAD1")
+	Equal(2, #M.soundFiles, "the ten that count were all on the controller: left to FreeControl again")
+	EnterCode("PADDUP PADDUP UP " .. DIRECTIONS:sub(15) .. "PAD2 PAD1")
+	Equal(3, #M.soundFiles, "a third Up made on the keyboard is one of the ten")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug tune plays the tune without the presses and says what the game answered", function()
+	local ns = Login()
+	SlashCmdList.PUGUNITFRAMES("help")
+	False(Printed("tune"), "it is in no list of commands: the tune is for finding")
+	SlashCmdList.PUGUNITFRAMES("tune")
+	Equal(1, #M.soundFiles)
+	Equal(TUNE_FILE, M.soundFiles[1].path)
+	Equal("Master", M.soundFiles[1].channel)
+	True(Printed("Tune: Feather.ogg on Master; the game said true (sound 1); known file true; sound 1 at volume 0.8; controller input 1; controller none; presses 0 of 10, last none."))
+	Near(12, FeatherTunePlayingUntil - GetTime(), "FreeControl is told it is playing")
+	EnterCode(DIRECTIONS .. "PAD2 PAD1")
+	Equal(1, #M.soundFiles, "and the presses start no second copy over it")
+
+	-- The same line when things are not as they should be.
+	M.Advance(12)
+	M.soundRefused = true
+	M.unknownFiles[TUNE_FILE] = true
+	M.cvars.Sound_EnableAllSound, M.cvars.Sound_MasterVolume, M.cvars.GamePadEnable = "0", "0", "0"
+	M.padLabels = "Letters"
+	M.loadedAddOns.FreeControl = true
+	M.addOnVersions.FreeControl = "1.10.4"
+	EnterCode(DIRECTIONS)
+	SlashCmdList.PUGUNITFRAMES("tune")
+	True(Printed("Tune: Feather.ogg on Master; the game said false; known file false; sound 0 at volume 0; controller input 0; controller Letters; presses 8 of 10, last PADDRIGHT; FreeControl 1.10.4."))
+	Equal(1, #M.soundFiles)
+	Equal(0, #ns.GetProblems())
 end)

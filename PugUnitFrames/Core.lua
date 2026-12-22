@@ -296,28 +296,40 @@ ns.On("DISPLAY_SIZE_CHANGED", OnScreenSize)
 ---------------------------------------------------------------------------
 -- A tune
 ---------------------------------------------------------------------------
--- Ten presses on a controller play a tune. The pad is only looked at, once a frame: nothing is
--- captured and nothing is bound, so every button goes on doing what it does.
+-- Ten presses play a tune: on a controller, on the keyboard (the arrow keys, then B and A), or
+-- on the two mixed. The keys are only looked at, once a frame: nothing is captured and nothing
+-- is bound, so every one of them goes on doing what it does.
 --
 -- FreeControl hides the same tune behind the same presses, and where both are installed each of
 -- them sees every press. So the two share one global, the time until which the tune is playing:
 -- whichever comes to the last press first sets it and plays, the other finds it set and stays
 -- quiet. FreeControl 1.10.1 and 1.10.2 play without looking at it, so beside one of those the
--- tune is left to FreeControl.
-local TUNE = "Feather.wav"
+-- tune is left to FreeControl, unless a press was made on the keyboard: up to 1.10.3 FreeControl
+-- looks at the controller alone.
+local TUNE = "Feather.ogg"
+local TUNE_CHANNEL = "Master" -- the main channel: heard with Sound Effects switched off too
 local TUNE_LENGTH = 12 -- seconds, rounded up
 local PRESS_TIME = 2   -- seconds a press may come after the one before it
-local CODE = { "PADDUP", "PADDUP", "PADDDOWN", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADDLEFT", "PADDRIGHT", "PAD2", "PAD1" }
+-- Up Up Down Down Left Right Left Right B A.
+local CODE = { "U", "U", "D", "D", "L", "R", "L", "R", "B", "A" }
+-- What a key says towards the code. A controller button that says nothing is a wrong press. Of
+-- the keyboard only these six keys are looked at.
+local PAD_SAYS = { PADDUP = "U", PADDDOWN = "D", PADDLEFT = "L", PADDRIGHT = "R", PAD2 = "B", PAD1 = "A" }
+local KEYBOARD_SAYS = { UP = "U", DOWN = "D", LEFT = "L", RIGHT = "R", B = "B", A = "A" }
 local PAD_KEYS = {
 	"PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2", "PAD3", "PAD4",
 	"PADLTRIGGER", "PADRTRIGGER", "PADLSHOULDER", "PADRSHOULDER", "PADLSTICK", "PADRSTICK",
 	"PADBACK", "PADFORWARD", "PADPADDLE1", "PADPADDLE2", "PADPADDLE3", "PADPADDLE4",
 }
+local KEYBOARD_KEYS = { "UP", "DOWN", "LEFT", "RIGHT", "B", "A" }
 local FREECONTROL = "FreeControl"
 local PLAYS_UNASKED = { ["1.10.1"] = true, ["1.10.2"] = true }
 local held = {}     -- [key] = true while it is down
 local matched = 0   -- presses of the code made so far
+local fromPad = {}  -- [n] = whether the n-th of them was made on the controller
 local lastPress = 0 -- when the last one was made
+-- For /pug tune: what was seen of the presses since the addon was loaded.
+local mostMatched, lastSeen = 0, nil
 
 -- A Nintendo pad has B and A the other way round. The game says how the pad in use is lettered,
 -- which is what its own controller icons go by.
@@ -338,12 +350,15 @@ end
 -- tried in the game, so that line says what this addon made of it.
 local tuneNote
 
-local function PlayTune(now)
-	if C_AddOns.IsAddOnLoaded(FREECONTROL) and PLAYS_UNASKED[C_AddOns.GetAddOnMetadata(FREECONTROL, "Version")] then
+-- padOnly: every one of the ten presses was made on the controller.
+local function PlayTune(now, padOnly)
+	-- A FreeControl that plays without asking has counted these presses too, and is playing:
+	-- but only if all of them were on the controller, the one thing it looks at.
+	if padOnly and C_AddOns.IsAddOnLoaded(FREECONTROL) and PLAYS_UNASKED[C_AddOns.GetAddOnMetadata(FREECONTROL, "Version")] then
 		tuneNote = L["left to FreeControl"]
 		return
 	end
-	if PlaySoundFile(ns.ART .. TUNE, "SFX") then
+	if PlaySoundFile(ns.ART .. TUNE, TUNE_CHANNEL) then
 		_G.FeatherTunePlayingUntil = now + TUNE_LENGTH
 		tuneNote = L["played"]
 		return
@@ -352,25 +367,27 @@ local function PlayTune(now)
 	-- Said once: with FreeControl beside this addon, both have just tried.
 	if _G.FeatherTuneFailedAt ~= now then
 		_G.FeatherTuneFailedAt = now
-		ns.Print(L["Could not play Feather.wav. Check Sound Effects and the Pug Unit Frames installation."])
+		ns.Print(L["Could not play Feather.ogg. Close the game completely and start it again; if it still will not play, install Pug Unit Frames again."])
 	end
 end
 
 -- The same rules as FreeControl's, press for press.
-local function WatchPad()
-	-- Until the first Up there is one key to ask about. A key that is held counts once.
-	if matched == 0 and not IsKeyDown(CODE[1]) then
-		held[CODE[1]] = nil
+local function WatchKeys()
+	-- Until the first Up there are two keys to ask about. A key that is held counts once.
+	if matched == 0 and not IsKeyDown("PADDUP") and not IsKeyDown("UP") then
+		held.PADDUP, held.UP = nil, nil
 		return
 	end
 	local now = GetTime()
 	local pressedKey, presses = nil, 0
-	for _, key in ipairs(PAD_KEYS) do
-		local down = IsKeyDown(key)
-		if down and not held[key] then
-			pressedKey, presses = key, presses + 1
+	for _, keys in ipairs({ PAD_KEYS, KEYBOARD_KEYS }) do
+		for _, key in ipairs(keys) do
+			local down = IsKeyDown(key)
+			if down and not held[key] then
+				pressedKey, presses = key, presses + 1
+			end
+			held[key] = down or nil
 		end
-		held[key] = down or nil
 	end
 	if now - lastPress > PRESS_TIME then
 		matched = 0 -- too slow: the next press starts over
@@ -378,33 +395,48 @@ local function WatchPad()
 	if not pressedKey then
 		return
 	end
-	local expected = CODE[matched + 1]
-	if matched >= 8 and LetteredInReverse() then
-		expected = matched == 8 and "PAD1" or "PAD2"
+	lastSeen = pressedKey
+	local onPad = KEYBOARD_SAYS[pressedKey] == nil
+	local said = KEYBOARD_SAYS[pressedKey] or PAD_SAYS[pressedKey]
+	-- A Nintendo pad has B and A the other way round. Asked only where it matters, at the end.
+	if matched >= 8 and (pressedKey == "PAD1" or pressedKey == "PAD2") and LetteredInReverse() then
+		said = said == "A" and "B" or "A"
 	end
+	local expected = CODE[matched + 1]
 	if TuneIsPlaying(now) then
 		-- While the tune plays, a press counts for nothing. Nine made and this one the tenth:
 		-- FreeControl counted the same presses and came to the last one first.
-		if matched == #CODE - 1 and presses == 1 and pressedKey == expected then
+		if matched == #CODE - 1 and presses == 1 and said == expected then
 			tuneNote = L["left to FreeControl"]
 		end
 		return
 	end
 	lastPress = now
-	if presses > 1 or pressedKey ~= expected then
+	if presses > 1 or said ~= expected then
 		-- A wrong press starts over. Up is where the code starts, and a third Up in a row
 		-- still leaves two.
-		if presses == 1 and pressedKey == CODE[1] then
-			matched = matched == 2 and 2 or 1
+		if presses == 1 and said == CODE[1] then
+			if matched == 2 then
+				fromPad[1] = fromPad[2]
+			else
+				matched = 1
+			end
+			fromPad[matched] = onPad
 		else
 			matched = 0
 		end
 		return
 	end
 	matched = matched + 1
+	fromPad[matched] = onPad
+	mostMatched = math.max(mostMatched, matched)
 	if matched == #CODE then
 		matched = 0
-		PlayTune(now)
+		local padOnly = true
+		for index = 1, #CODE do
+			padOnly = padOnly and fromPad[index]
+		end
+		PlayTune(now, padOnly)
 	end
 end
 
@@ -413,10 +445,39 @@ end
 if IsKeyDown then
 	local watcher = CreateFrame("Frame")
 	watcher:SetScript("OnUpdate", function(self)
-		if not ns.Try(WatchPad) then
+		if not ns.Try(WatchKeys) then
 			self:Hide()
 		end
 	end)
+end
+
+-- /pug tune plays the tune without the presses and says, in one line to send along, what the
+-- game answered and what was seen of the presses. It is in no list of commands: the tune is
+-- for finding. The facts are for whoever has to mend it, so they are not translated.
+local function TuneTest()
+	local path = ns.ART .. TUNE
+	local facts = { TUNE .. " on " .. TUNE_CHANNEL }
+	local willPlay, handle = PlaySoundFile(path, TUNE_CHANNEL)
+	if willPlay then
+		_G.FeatherTunePlayingUntil = GetTime() + TUNE_LENGTH
+	end
+	facts[#facts + 1] = "the game said " .. tostring(willPlay) .. (handle ~= nil and (" (sound " .. tostring(handle) .. ")") or "")
+	if C_UIFileAsset and C_UIFileAsset.IsKnownFile then
+		facts[#facts + 1] = "known file " .. tostring(C_UIFileAsset.IsKnownFile(path))
+	end
+	if C_CVar and C_CVar.GetCVar then
+		facts[#facts + 1] = ("sound %s at volume %s"):format(tostring(C_CVar.GetCVar("Sound_EnableAllSound")), tostring(C_CVar.GetCVar("Sound_MasterVolume")))
+		facts[#facts + 1] = "controller input " .. tostring(C_CVar.GetCVar("GamePadEnable"))
+	end
+	if C_GamePad and C_GamePad.GetActiveDeviceID and C_GamePad.GetDeviceMappedState then
+		local state = C_GamePad.GetDeviceMappedState(C_GamePad.GetActiveDeviceID())
+		facts[#facts + 1] = "controller " .. (state and tostring(state.labelStyle) or "none")
+	end
+	facts[#facts + 1] = IsKeyDown and ("presses %d of %d, last %s"):format(mostMatched, #CODE, lastSeen or "none") or "keys cannot be asked about"
+	if C_AddOns.IsAddOnLoaded(FREECONTROL) then
+		facts[#facts + 1] = FREECONTROL .. " " .. tostring(C_AddOns.GetAddOnMetadata(FREECONTROL, "Version"))
+	end
+	ns.Print(L["Tune"] .. ": " .. table.concat(facts, "; ") .. ".")
 end
 
 ---------------------------------------------------------------------------
@@ -510,6 +571,8 @@ local function OnSlash(message)
 		ns.Profiles.ShowWindow()
 	elseif command == "status" then
 		Status()
+	elseif command == "tune" then
+		TuneTest()
 	else
 		Help()
 	end

@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.17
+
+Fixed:
+
+- **The hidden tune stayed silent.** Its sound now ships as an `.ogg` file, which the game is known to play (it was a `.wav`), and it plays on the main sound channel, so it is heard with Sound Effects switched off too. Sound itself has to be on.
+
+New:
+
+- **The tune's presses can be made on the keyboard too:** the arrow keys, then B and A. Controller and keyboard can be mixed.
+- **`/pug tune`** plays the tune without the presses and prints one line that says what the game answered. If the presses bring no tune, type it and send that line.
+
+Good to know:
+
+- Close the game completely and start it again after updating. The game only finds a sound file that was there when it started.
+- With FreeControl installed as well, update it to 1.10.4. It has the same fix, and whichever of the two comes to the last press first is the one that plays.
+
 ## v0.3.16
 
 New:

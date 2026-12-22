@@ -69,6 +69,7 @@ local M = {
 	padLabels = false,     -- how the controller in use is lettered: "Letters", "Shapes" or "Reverse" (Nintendo); false without one
 	soundFiles = {},       -- sound files played, in order: { path =, channel = }
 	soundRefused = false,  -- the game will not play a sound file: PlaySoundFile answers false
+	cvars = { Sound_EnableAllSound = "1", Sound_MasterVolume = "0.8", GamePadEnable = "1" }, -- the game's settings, as text
 	driven = {},           -- [frame] = the rule the game shows and hides it by (RegisterStateDriver)
 	keyDown = true,        -- the game's "cast on key down" setting, on unless the player changes it
 	modifiers = "",        -- the keys held during a click: "", "shift-", "ctrl-", "alt-"
@@ -327,6 +328,15 @@ C_GamePad = {
 	GetDeviceMappedState = function(deviceID)
 		Plain("GetDeviceMappedState", deviceID)
 		return M.padLabels and { labelStyle = M.padLabels } or nil
+	end,
+}
+
+-- One of the game's settings, as text; nothing for a name it does not have.
+C_CVar = {
+	GetCVar = function(name)
+		Plain("GetCVar", name)
+		assert(type(name) == "string", "GetCVar needs the name of a setting")
+		return M.cvars[name]
 	end,
 }
 
