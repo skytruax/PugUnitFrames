@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.19
+
+- The hidden tune has a new voice, a new march and a visitor in a blanket. He stays in the lower right for three seconds and lets clicks through. `/pug tune` shows him too, without playing a second copy over the first.
+- If you use FreeControl too, update it to 1.10.6 so you get the same surprise whichever addon hears the last press first. Close the game completely and restart it after updating so it finds the new picture.
+
 ## v0.3.18
 
 Fixed:

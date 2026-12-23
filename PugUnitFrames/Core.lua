@@ -388,13 +388,47 @@ local function TuneIsPlaying(now)
 	return type(untilWhen) == "number" and now < untilWhen
 end
 
+-- Only the addon that starts the sound shows the picture. Keep it off the protected frames.
+local toasty
+local function ShowToasty(now)
+	if not toasty then
+		toasty = CreateFrame("Frame", nil, UIParent)
+		toasty:SetSize(232, 232)
+		toasty:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 54)
+		toasty:SetFrameStrata("HIGH")
+		toasty:EnableMouse(false)
+		local picture = toasty:CreateTexture(nil, "ARTWORK")
+		picture:SetAllPoints()
+		picture:SetTexture(ns.ART .. "Toasty")
+		toasty:SetScript("OnUpdate", function(self)
+			local left = self.hideAt - GetTime()
+			if left <= 0 then
+				self:Hide()
+			elseif left < 0.35 then
+				self:SetAlpha(left / 0.35)
+			end
+		end)
+	end
+	toasty.hideAt = now + 3
+	toasty:SetAlpha(1)
+	toasty:Show()
+end
+
 -- What became of the code the last time it was entered, for /pug status. The tune can only be
 -- tried in the game, so that line says what this addon made of it.
 local tuneNote
 
-local function PlayTune(now)
-	if PlaySoundFile(ns.ART .. TUNE, TUNE_CHANNEL) then
+local function StartTune(now)
+	local played, handle = PlaySoundFile(ns.ART .. TUNE, TUNE_CHANNEL)
+	if played then
 		_G.FeatherTunePlayingUntil = now + TUNE_LENGTH
+		ns.Try(ShowToasty, now)
+	end
+	return played, handle
+end
+
+local function PlayTune(now)
+	if StartTune(now) then
 		tuneNote = L["played"]
 		return
 	end
@@ -493,11 +527,13 @@ end
 local function TuneTest()
 	local path = ns.ART .. TUNE
 	local facts = { TUNE .. " on " .. TUNE_CHANNEL }
-	local willPlay, handle = PlaySoundFile(path, TUNE_CHANNEL)
-	if willPlay then
-		_G.FeatherTunePlayingUntil = GetTime() + TUNE_LENGTH
+	local now = GetTime()
+	if TuneIsPlaying(now) then
+		facts[#facts + 1] = "already playing"
+	else
+		local played, handle = StartTune(now)
+		facts[#facts + 1] = "the game said " .. tostring(played) .. (handle ~= nil and (" (sound " .. tostring(handle) .. ")") or "")
 	end
-	facts[#facts + 1] = "the game said " .. tostring(willPlay) .. (handle ~= nil and (" (sound " .. tostring(handle) .. ")") or "")
 	if C_UIFileAsset and C_UIFileAsset.IsKnownFile then
 		facts[#facts + 1] = "known file " .. tostring(C_UIFileAsset.IsKnownFile(path))
 	end

@@ -6893,6 +6893,14 @@ local DIRECTIONS = "PADDUP PADDUP PADDDOWN PADDDOWN PADDLEFT PADDRIGHT PADDLEFT 
 local ARROWS = "UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT " -- the same on the keyboard
 local TUNE_FILE = "Interface\\AddOns\\PugUnitFrames\\Art\\Feather.ogg"
 
+local function TunePicture()
+	for _, frame in ipairs(M.frames) do
+		for _, region in ipairs(frame.regions) do
+			if region.texture == "Interface\\AddOns\\PugUnitFrames\\Art\\Toasty" then return frame end
+		end
+	end
+end
+
 -- How many of the lines printed so far hold `fragment`.
 local function Said(fragment)
 	local count = 0
@@ -7113,6 +7121,7 @@ Test("beside a FreeControl that keeps the same time, the tune plays once", funct
 	EnterCode(DIRECTIONS .. "PAD2 PAD1")
 	Equal(1, freeControlPlays)
 	Equal(0, #M.soundFiles, "FreeControl is playing it: no second copy")
+	Equal(nil, TunePicture(), "no second picture")
 	SlashCmdList.PUGUNITFRAMES("status")
 	True(Printed("Tune: left to FreeControl."), "/pug status says this addon heard the presses too")
 
@@ -7145,6 +7154,7 @@ Test("a tune the game will not play is said once, and not again after FreeContro
 	EnterCode(DIRECTIONS .. "PAD2 PAD1")
 	Equal(0, #M.soundFiles)
 	Equal(1, Said("Could not play Feather.ogg"))
+	Equal(nil, TunePicture(), "no picture until the tune starts")
 	Equal(nil, FeatherTunePlayingUntil, "nothing is playing, so the next try is not held up")
 	SlashCmdList.PUGUNITFRAMES("status")
 	True(Printed("Tune: could not be played."))
@@ -7178,6 +7188,29 @@ Test("the tune's presses are looked at in a fight too, and nothing the game prot
 	M.padBlind = true
 	EnterCode(ARROWS .. "B A")
 	Equal(2, #M.soundFiles)
+	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the tune shows a click-through picture in combat, fades it out, and reuses it", function()
+	local ns = Login()
+	M.SetCombat(true)
+	EnterCode(DIRECTIONS .. "PAD2")
+	Equal(nil, TunePicture())
+	EnterCode("PAD1")
+	local picture = TunePicture()
+	True(picture:IsVisible())
+	Equal(UIParent, picture:GetParent())
+	Equal("BOTTOMRIGHT", picture.anchors[1][1])
+	False(picture.mouse)
+	M.Advance(2.7)
+	True(picture:GetAlpha() > 0 and picture:GetAlpha() < 1)
+	M.Advance(.3)
+	False(picture:IsShown())
+	M.Advance(9)
+	SlashCmdList.PUGUNITFRAMES("tune")
+	True(picture:IsVisible())
+	Equal(1, picture:GetAlpha())
 	Equal(0, #M.blocked)
 	Equal(0, #ns.GetProblems())
 end)
@@ -7277,6 +7310,8 @@ Test("/pug tune plays the tune without the presses and says what the game answer
 	EnterCode(DIRECTIONS .. "PAD2 PAD1")
 	Equal(1, #M.soundFiles, "and the presses start no second copy over it")
 	SlashCmdList.PUGUNITFRAMES("tune")
+	Equal(1, #M.soundFiles, "nor does asking for the line again")
+	True(Printed("already playing"))
 	-- While the tune plays no press counts, so each Up is where a code would start and the
 	-- rest are not looked at: that is all the line can show of them.
 	True(Printed("its buttons answered for by the game 1 of 6, found in its own report 0 of 6; most presses in a row 0 of 10; seen PADDUP PADDUP."))
