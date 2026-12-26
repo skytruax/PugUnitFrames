@@ -117,7 +117,7 @@ Defaults.UNIT_SPEC = {
 	castLocked = Bool(),              -- the cast bar green for a cast that can be interrupted and red for one that cannot, not the cast's gold for both
 	castTime = Choice("none", "left", "both"), -- the cast's time in numbers on its bar: what is left, or that and the whole
 	threat = Bool(),                  -- an outline while the unit is being attacked
-	range = Bool(),                   -- fade a group member who is out of range
+	range = Bool(),                   -- fade who is out of range: a group member as the game judges it, the target and the focus by the reach of the player's own spells
 	heals = Bool(),                   -- healing on its way, past the end of the health bar
 	absorbs = Bool(),                 -- shields that soak up damage, drawn after the health as healing on its way is
 	marks = Bool(),                   -- raid mark, ready check, resurrection
@@ -135,7 +135,7 @@ Defaults.UNIT_SPEC = {
 	hideInGroup = Bool(),             -- the player's frame stays away while in a party or raid
 	dispel = Bool(),                  -- light the frame up in the color of a debuff the player can remove
 	points = Bool(),                  -- combo points on the target
-	totems = Bool(),                  -- the player's totems
+	totems = Bool(),                  -- what stands in the player's totem slots: a shaman's totems, a hunter's hawks
 	-- groups
 	growth = Choice("down", "up", "right", "left"), -- where the next member goes
 	spacing = Number(0, 40, 1),
@@ -205,7 +205,7 @@ Defaults.UNITS = {
 		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "right",
 		buffs = 6, debuffs = 18, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above",
 		castbar = true, castHeight = 20, castLocked = true, castTime = "both", marks = false, combat = false, points = true,
-		leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true,
+		leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true, range = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	targettarget = {
@@ -220,7 +220,7 @@ Defaults.UNITS = {
 		color = "class", healthText = "percent", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "left",
 		buffs = 0, debuffs = 6, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "above",
 		castbar = true, castHeight = 12, castLocked = true, castTime = "both", marks = true, combat = true,
-		leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true,
+		leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true, range = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	-- Whom the focus has targeted, since 0.3.13: the target's target frame over again, for the

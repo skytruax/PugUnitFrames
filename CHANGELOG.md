@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.3.20
+
+Fixed, reported by a player:
+
+- **A hunter's hawks had no icon.** With the Hawk talent, each hawk you send has an icon with its time left in the row under the game's own player frame. That row is gone with the game's frame, and the one here was a shaman's alone. The game keeps a hawk where it keeps a totem, so a hunter's player frame now has the row too: under the plate, an icon for each hawk that is out, with the sweep of its eighteen seconds. A shaman's totems are as they were.
+
+New, asked for by a player:
+
+- **The target and the focus can fade when they are out of range.** "Fade when out of range", which the party and raid frames have, is now a setting of the target's frame and of the focus's too (Options > Frames > Target or Focus > Marks). It starts switched off. With it on, the frame fades while whoever is on it is beyond the reach of your spells: your class's attacks for someone you can attack, your healing and helping spells for a friend. How far it fades is the setting the party frames use ("Out-of-range members fade to").
+
+Good to know:
+
+- Each class has a short list of the spells that count: the ones it reaches furthest with, and one for hand to hand where a class has both. So a hunter's target also fades in the gap between blade and bow, where neither reaches. Marks and tricks that reach further than anything that hurts (Hunter's Mark, Mind Soothe) do not count. A friend stays in full for a class with nothing to cast on a friend, unless that friend is in your group: then the game's own word on being in range decides, as on the party frames. The dead stay in full.
+- `/pug status` has a new line, "Range of target and focus". It names the spells that count for your character and says what the game answers for each of them and your target. If a target fades when it should not, or does not when it should, target it, type `/pug status` and send that line.
+- The option "Totems" is now called "Totems and hawks" (Options > Frames > Player > Bars). The "Totems" line of `/pug status` is there for hunters too. If a hawk has no icon, type `/pug status` while the hawk is out and send that line.
+- Nothing in a hunter's row takes a click. A shaman's totems are still sent away with a right click.
+- A hunter with buff or debuff icons under the player frame will find them one row lower: the hawks' row stands between the cast bar and the icons, where a shaman's totems stand.
+
 ## v0.3.19
 
 - The hidden tune has a new voice, a new march and a visitor in a blanket. He stays in the lower right for three seconds and lets clicks through. `/pug tune` shows him too, without playing a second copy over the first.

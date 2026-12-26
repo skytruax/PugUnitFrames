@@ -120,8 +120,10 @@ combat, ready-check answers and a resurrection on its way; the leader's crown, a
 healer and damage and a flag on anyone marked for fighting players, each of them switched on if you
 want it; shields drawn after the health as healing on its way is, with a pale cap on the end of
 the bar when there is more shield than room; combo points on the target for rogues and
-druids, a druid's mana under the form's bar, a hunter's pet's mood, and totems under the player for
-shamans, sent away with a right click; party frames when you are alone, if you like to see yourself
+druids, a druid's mana under the form's bar, a hunter's pet's mood, totems under the player for
+shamans, sent away with a right click, and in the same row a hunter's hawks with their time left; a
+target and a focus that fade while they are out of reach of your spells, if you switch that on;
+party frames when you are alone, if you like to see yourself
 there, first or last among them, in order of role if you like; a tank's and a healer's health bar
 each in a color of their own on party and raid frames, if you switch that on; the time left of a
 cast and the whole cast in numbers on its bar ("2.5s / 5.0s"), or the time left alone; a reminder at the
@@ -225,6 +227,8 @@ tools/
   game_icons.py        fetches the game's own spell icons, raid marks, portraits and dragons those pictures show
   brand.py             the look those pictures share with FreeControl's
   sealed_list.py       makes tools/sealed_apis.txt from Blizzard's API documentation
+  class_buffs.py       writes the class buffs the player frame reminds of, from the game's spell names
+  class_reach.py       writes the spells a target's range is measured by, from the game's tables
 ```
 
 Two test suites, neither needing the game:

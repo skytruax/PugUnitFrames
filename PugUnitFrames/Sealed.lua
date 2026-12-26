@@ -323,6 +323,101 @@ function Sealed.RangeToAlpha(region, unit, nearAlpha, farAlpha)
 	region:SetAlpha(C_CurveUtil.EvaluateColorValueFromBoolean(checked, whenChecked, nearAlpha))
 end
 
+-- Whether one of the player's spells reaches a unit, as the game says it: "yes", "no", or
+-- "nothing" where it gives no answer (the spell cannot be cast on that unit at all). Blizzard
+-- documents the answer as one that is never sealed, and its own controller bar reads it in a
+-- fight. Should it come back sealed all the same it is not looked at, and counts as no answer.
+local function Reaches(spell, unit)
+	local answer = C_Spell.IsSpellInRange(spell, unit)
+	if issecretvalue(answer) then
+		return "sealed"
+	elseif answer == true or answer == 1 then
+		return "yes"
+	elseif answer == false or answer == 0 then
+		return "no"
+	end
+	return "nothing"
+end
+
+-- Whether a unit is asked about at all with spells of this kind: an attack only of someone the
+-- player can attack, a helping spell only of someone the player can help, and neither of the
+-- dead. What the game answers for a spell that cannot be cast on a unit is not relied on.
+local function Asked(unit, kind)
+	if UnitIsDeadOrGhost(unit) then
+		return false
+	end
+	local can
+	if kind == "attack" then
+		can = UnitCanAttack("player", unit)
+	else
+		can = UnitCanAssist("player", unit)
+	end
+	return not issecretvalue(can) and can == true
+end
+
+-- Returns whether one of these spells reaches the unit, and whether one of them said it does not.
+local function Reach(unit, kind, spells)
+	if #spells == 0 or not Asked(unit, kind) then
+		return false, false
+	end
+	local beyond = false
+	for _, spell in ipairs(spells) do
+		local answer = Reaches(spell, unit)
+		if answer == "yes" then
+			return true, false
+		elseif answer == "no" then
+			beyond = true
+		end
+	end
+	return false, beyond
+end
+
+-- Whether the unit is so far away (or otherwise out of the world the player's game has loaded)
+-- that the game does not draw it at all. Nothing reaches someone like that, and the game need
+-- not have an answer about any spell and them.
+local function OutOfSight(unit)
+	local seen = UnitIsVisible(unit)
+	return not issecretvalue(seen) and seen == false
+end
+
+-- Fades regions while a unit is beyond the reach of the player's own spells: for the frames of
+-- someone who need not be of the group (the target, the focus). `attacks` and `helps` are spells
+-- the player knows. The unit is within reach while one spell that can be cast on it reaches it,
+-- and beyond while none does and one says so, or while it is out of sight altogether. Where no
+-- spell can tell, a member of the group still has the game's own word on being in range, as on
+-- the party frames; anyone else is drawn in full.
+function Sealed.ReachToAlpha(regions, unit, attacks, helps, nearAlpha, farAlpha)
+	local near, beyond = Reach(unit, "attack", attacks)
+	if not near then
+		local helped, tooFar = Reach(unit, "help", helps)
+		near, beyond = helped, beyond or tooFar
+	end
+	local alpha = nearAlpha
+	if not near and (beyond or OutOfSight(unit)) then
+		alpha = farAlpha
+	elseif not near then
+		local inRange, checked = UnitInRange(unit)
+		if not IsPlainNil(inRange) and not IsPlainNil(checked) then
+			alpha = Either(checked, Either(inRange, nearAlpha, farAlpha), nearAlpha)
+		end
+	end
+	for _, region in ipairs(regions) do
+		region:SetAlpha(alpha)
+	end
+end
+
+-- For /pug status: what the game answers for each of these spells and a unit right now, as
+-- "yes", "no", "nothing" or "sealed", and "unasked" where spells of this kind are not asked
+-- about the unit (see Asked) or there is no such unit.
+function Sealed.ReachAnswers(unit, kind, spells)
+	local asked = UnitExists(unit) and Asked(unit, kind)
+	local answers = {}
+	for index, spell in ipairs(spells) do
+		answers[index] = asked and Reaches(spell, unit) or "unasked"
+	end
+	return answers
+end
+
 -- The raid mark (star, circle, ...) on a unit: one cell of the game's own sheet of eight.
 local MARK_ROWS = RAID_TARGET_TEXTURE_ROWS or 4
 local MARK_COLUMNS = RAID_TARGET_TEXTURE_COLUMNS or 4

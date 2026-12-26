@@ -1,14 +1,22 @@
 local ADDON, ns = ...
 
--- The player's totems: four small icons under the plate, each with the sweep of its time left.
--- A right click on one sends that totem away and the mouse over one says what it is, as on the
--- game's own totem frame (which is part of the game's player frame, and gone with it).
+-- What stands in the player's totem slots: four small icons under the plate, each with the
+-- sweep of its time left. The game's own row of them is part of its player frame, and gone with
+-- it.
 --
--- A slot is two things, one over the other. What is seen (icon, rim, sweep) is an ordinary
--- frame, drawn and redrawn in a fight like everything else on the plate. What is clicked is one
--- of the game's secure buttons, with nothing drawn on it: only such a button may send a totem
--- away, and in a fight addon code may change nothing about one. Keeping the two apart also
--- keeps the sweep off the secure button, where the game refuses to have it set during a fight.
+-- The game has four such slots, and they are not only a shaman's. Whatever it summons into one
+-- has an icon and a time there, for any class: on this client a shaman's totems, and the hawks a
+-- hunter calls with Summon Hawk, which take the second and the third slot for eighteen seconds
+-- each. (The game's tables say which: a summon with a slot from 1 to 4, in SummonProperties.)
+--
+-- A shaman's slot is two things, one over the other. What is seen (icon, rim, sweep) is an
+-- ordinary frame, drawn and redrawn in a fight like everything else on the plate. What is
+-- clicked is one of the game's secure buttons, with nothing drawn on it: a right click on it
+-- sends that totem away and the mouse over it says what it is, as on the game's own row. Only
+-- such a button may send a totem away, and in a fight addon code may change nothing about one.
+-- Keeping the two apart also keeps the sweep off the secure button, where the game refuses to
+-- have it set during a fight. A hunter's slots are only seen: nobody sends a hawk away, and a
+-- button would be four squares under the plate that take clicks meant for the world.
 local Frame, Style, Sealed = ns.Frame, ns.Style, ns.Sealed
 local L = ns.L
 
@@ -21,8 +29,21 @@ local SIZE = 22
 local GAP = 3
 local LOOK_AGAIN = 0.5 -- seconds between looks at the slots while a fight is on
 
+-- The classes the game gives a totem slot to on this client (build 1.60.1.71619).
+local USERS = { SHAMAN = true, HUNTER = true }
+-- Whose slots can be clicked: a right click sends a totem away.
+local SENDS_AWAY = { SHAMAN = true }
+-- Which slot stands at each place of the row, from the plate's left end. A hunter's hawks are
+-- in the second and the third slot: those come first, so that the row starts at the plate's end.
+local PLACES = { HUNTER = { 2, 3, 1, 4 } }
+local IN_ORDER = { 1, 2, 3, 4 }
+
+local function PlayerClass()
+	return Sealed.PlayerClassFile() or ""
+end
+
 function Totems.Wanted(cfg, kind)
-	return cfg.totems and kind == "player" and Sealed.PlayerClassFile() == "SHAMAN" or false
+	return cfg.totems and kind == "player" and USERS[PlayerClass()] or false
 end
 
 local function OnEnter(self)
@@ -34,33 +55,28 @@ local function OnLeave()
 	GameTooltip:Hide()
 end
 
--- In a fight the game does not say when a totem's time is up in a way this addon may read, and
+-- In a fight the game does not say when a slot's time is up in a way this addon may read, and
 -- does not always announce it either: the slots are simply looked at again twice a second, and
--- each is drawn or not by the time it has left (Sealed.TotemToButton).
+-- each is drawn or not by the time it has left (Sealed.TotemToButton). Should a look ever go
+-- wrong, that is said once, like any error, and the looking ends: the game's word of a change
+-- still draws the row afresh.
 local function OnUpdate(self, elapsed)
 	self.since = self.since + elapsed
 	if self.since >= LOOK_AGAIN then
 		self.since = 0
-		if InCombatLockdown() then
-			ns.Try(Totems.Update, self.frame)
+		if InCombatLockdown() and not ns.Try(Totems.Update, self.frame) then
+			self:SetScript("OnUpdate", nil)
 		end
 	end
 end
 
--- Only possible out of combat, like everything else that makes or places a secure button.
 function Totems.Create(frame)
 	local holder = CreateFrame("Frame", nil, frame.body)
 	holder.frame = frame
 	holder.since = 0
 	holder:SetScript("OnUpdate", OnUpdate)
-	-- The secure buttons hang on the unit button itself and are placed against it: whatever a
-	-- secure button sits on or is pinned to can itself not be shown, hidden or moved in a fight,
-	-- and the plate should stay free of that.
-	local clickHolder = CreateFrame("Frame", nil, frame)
-	clickHolder:SetAllPoints(frame)
-	clickHolder:SetFrameLevel(frame.body:GetFrameLevel() + 10)
 
-	local buttons, clicks = {}, {}
+	local buttons = {}
 	for slot = 1, SLOTS do
 		local button = CreateFrame("Frame", nil, holder)
 		button.icon = button:CreateTexture(nil, "ARTWORK")
@@ -73,7 +89,21 @@ function Totems.Create(frame)
 		button.cooldown:SetDrawEdge(false)
 		button:SetAlpha(0)
 		buttons[slot] = button
+	end
+	frame.totems = { holder = holder, buttons = buttons, clicks = {} }
+end
 
+-- What is clicked, for a class whose slots can be sent away. Only possible out of combat, like
+-- everything else that makes or places a secure button.
+local function MakeClicks(frame)
+	local totems = frame.totems
+	-- The secure buttons hang on the unit button itself and are placed against it: whatever a
+	-- secure button sits on or is pinned to can itself not be shown, hidden or moved in a fight,
+	-- and the plate should stay free of that.
+	local clickHolder = CreateFrame("Frame", nil, frame)
+	clickHolder:SetAllPoints(frame)
+	clickHolder:SetFrameLevel(frame.body:GetFrameLevel() + 10)
+	for slot = 1, SLOTS do
 		-- The game's "destroytotem" action sends the totem in a slot away, in a fight too.
 		local click = CreateFrame("Button", nil, clickHolder, "SecureActionButtonTemplate")
 		click.slot = slot
@@ -88,15 +118,23 @@ function Totems.Create(frame)
 		-- After the scripts: giving a frame a script for the mouse switches its mouse on.
 		click:EnableMouse(false)
 		click.mouseOn = false
-		clicks[slot] = click
+		totems.clicks[slot] = click
 	end
-	frame.totems = { holder = holder, clickHolder = clickHolder, buttons = buttons, clicks = clicks }
+	totems.clickHolder = clickHolder
 end
 
 function Totems.Layout(frame, cfg, on)
 	local totems = frame.totems
+	local clicked = on and SENDS_AWAY[PlayerClass()] or false
+	if clicked and not totems.clickHolder then
+		MakeClicks(frame)
+	end
 	totems.holder:SetShown(on)
-	totems.clickHolder:SetShown(on)
+	if totems.clickHolder then
+		-- Put away with the row, and for a class whose slots are only seen: unseen, the buttons
+		-- take no click.
+		totems.clickHolder:SetShown(clicked)
+	end
 	if not on then
 		return
 	end
@@ -104,16 +142,19 @@ function Totems.Layout(frame, cfg, on)
 	totems.holder:ClearAllPoints()
 	totems.holder:SetPoint("TOPLEFT", frame.body, "BOTTOMLEFT", 0, -offset)
 	totems.holder:SetSize(SLOTS * (SIZE + GAP) - GAP, SIZE)
-	for slot, button in ipairs(totems.buttons) do
-		local along = (slot - 1) * (SIZE + GAP)
+	for place, slot in ipairs(PLACES[PlayerClass()] or IN_ORDER) do
+		local along = (place - 1) * (SIZE + GAP)
+		local button = totems.buttons[slot]
 		button:ClearAllPoints()
 		button:SetPoint("TOPLEFT", totems.holder, "TOPLEFT", along, 0)
 		button:SetSize(SIZE, SIZE)
 		Frame.LayoutEdge(button.edge, button, frame.pixel, Style.theme.edge)
 		local click = totems.clicks[slot]
-		click:ClearAllPoints()
-		click:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", along, -offset)
-		click:SetSize(SIZE, SIZE)
+		if click then
+			click:ClearAllPoints()
+			click:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", along, -offset)
+			click:SetSize(SIZE, SIZE)
+		end
 	end
 end
 
@@ -121,7 +162,7 @@ end
 -- the plate that swallows clicks meant for the world. Being secure, the buttons can only be
 -- changed out of combat.
 local function Mouse(click, on)
-	if click.mouseOn ~= on and not InCombatLockdown() then
+	if click and click.mouseOn ~= on and not InCombatLockdown() then
 		click:EnableMouse(on)
 		click.mouseOn = on
 	end
@@ -144,11 +185,12 @@ function Totems.Update(frame, _, event)
 	end
 end
 
--- For /pug status, on a shaman: what the game says of each slot right now, and the slots it
--- hands back a span of time for (what the sweep is drawn from in a fight, and all there is to
--- tell a standing totem from an empty slot by then). Nil for every other class: no line.
+-- For /pug status, on a class that has the row: what the game says of each slot right now, and
+-- the slots it hands back a span of time for (what the sweep is drawn from in a fight, and all
+-- there is to tell a slot with something in it from an empty one by then). Nil for every other
+-- class: no line.
 function Totems.Status()
-	if Sealed.PlayerClassFile() ~= "SHAMAN" then
+	if not USERS[PlayerClass()] then
 		return nil
 	end
 	local cfg = ns.db.units.player

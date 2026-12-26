@@ -593,7 +593,12 @@ local function Status()
 	ns.Print(L["Party pets"] .. ": " .. ns.Group.PetStatus() .. ".")
 	ns.Print(L["Target of focus"] .. ": " .. ns.Units.FocusTargetStatus() .. ".")
 	ns.Print(L["Dragon around the portrait"] .. ": " .. ns.Elements.Portrait.Status() .. ".")
-	-- A shaman's totems, said apart: a failure in the asking is reported and the rest still printed.
+	-- What the target's and the focus's range is measured by, said apart like the totems below.
+	local measured, reach = ns.Try(ns.Elements.Range.Status)
+	if measured then
+		ns.Print(L["Range of target and focus"] .. ": " .. reach .. ".")
+	end
+	-- The totem slots, said apart: a failure in the asking is reported and the rest still printed.
 	local asked, totems = ns.Try(ns.Elements.Totems.Status)
 	if asked and totems then
 		ns.Print(L["Totems"] .. ": " .. totems .. ".")

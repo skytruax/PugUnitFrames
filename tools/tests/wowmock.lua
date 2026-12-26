@@ -81,6 +81,7 @@ local M = {
 	macros = {},           -- macro texts run by a click, in order
 	petHappiness = nil,    -- 1 unhappy, 2 content, 3 happy; nil: no pet that has a mood
 	sealComparisons = false, -- whether two unit names being the same creature comes back sealed
+	noRangeWord = false,   -- of someone who is not of the group the game says nothing at all about being in range
 	emptySlotsSayYes = false, -- in a fight, an empty totem slot answers "there is a totem"
 	emptySlotsHaveSpans = false, -- an empty totem slot has a span of time all the same (the documentation's word, not the game's)
 	emptySlotsSayOnlyNo = false, -- out of a fight an empty totem slot answers "no" and nothing after it
@@ -194,9 +195,20 @@ C_Secrets = {
 ---------------------------------------------------------------------------
 -- M.spells[id] = { name =, icon = }: what the game has on a spell. M.knownSpells[id] = true: the
 -- player knows it. Each rank of a spell is a spell of its own, as on the Forever client.
+--
+-- A spell that is cast at someone also says how far it reaches: reach = yards, near = the least
+-- distance where it has one (a bow's), harmful = true for an attack, helpful = true for a spell
+-- that helps. A unit has a distance from the player in yards (M.units[token].distance; ten
+-- where a scenario says nothing).
 M.spells = {}
 M.knownSpells = {}
 M.spellAsks = 0 -- how often the addon asked whether a spell is known
+M.reachAsks = 0 -- how often it asked whether a spell reaches someone
+M.reachSaysNo = false    -- a game that answers "no", not nothing, for a spell that cannot be cast on the unit at all
+M.reachSealed = false    -- a game that seals whether a spell reaches someone, whatever its documentation says
+M.reachAsNumbers = false -- a game that answers 1 and 0, as the old function of that name did
+M.reachFails = false     -- asking whether a spell reaches someone raises an error
+M.reachOfUnseen = false  -- a game that answers by the distance also for someone it does not draw
 
 C_SpellBook = {
 	-- SecretArguments = "AllowedWhenUntainted": no sealed spell from addon code.
@@ -221,6 +233,41 @@ C_Spell = {
 		if known then
 			return known.name
 		end
+	end,
+	-- "Returns true if the current target is within range of the spell; False if out of range;
+	-- Nil if range check was invalid" ("ie due to unknown/invalid spell, missing/invalid target,
+	-- etc"). SecretArguments = "AllowedWhenTainted", and no flag that seals the answer: it is
+	-- plain, and the game's own controller bar compares it in a fight. Whether a spell that
+	-- cannot be cast on a unit (an attack on a friend) is "invalid" or simply "out of range" the
+	-- documentation does not say: M.reachSaysNo is the second reading.
+	IsSpellInRange = function(spell, token)
+		M.reachAsks = M.reachAsks + 1
+		if M.reachFails then
+			error("IsSpellInRange: the game would not answer", 2)
+		end
+		local known, unit = M.spells[Unseal(spell)], M.units[Unseal(token or "target")]
+		if not known or not known.reach or not M.knownSpells[Unseal(spell)] or not unit then
+			return nil
+		end
+		-- Nobody has seen what the game answers about someone it does not draw: here, nothing.
+		if unit.visible == false and not M.reachOfUnseen then
+			return nil
+		end
+		local answer
+		local fits = not unit.dead and not unit.ghost
+			and ((known.harmful and unit.canAttack) or (known.helpful and UnitCanAssist("player", token)) or false)
+		if fits then
+			local distance = unit.distance or 10
+			answer = distance <= known.reach and distance >= (known.near or 0)
+		elseif M.reachSaysNo then
+			answer = false
+		else
+			return nil
+		end
+		if M.reachAsNumbers then
+			answer = answer and 1 or 0
+		end
+		return SealIf(M.reachSealed, answer)
 	end,
 }
 
@@ -546,6 +593,10 @@ C_CurveUtil = {
 	end,
 	-- SecretArguments = "AllowedWhenTainted"
 	EvaluateColorValueFromBoolean = function(flag, whenTrue, whenFalse)
+		-- "boolean", Nilable = false: nothing is not a boolean.
+		if flag == nil then
+			error("bad argument #1 to 'EvaluateColorValueFromBoolean' (boolean expected, got nil)", 2)
+		end
 		local sealed = AnySealed(flag, whenTrue, whenFalse)
 		local value
 		if Unseal(flag) then
@@ -1876,6 +1927,19 @@ function UnitClassification(token) local unit = Unit(token, "UnitClassification"
 function UnitReaction(token, other) local unit = Unit(token, "UnitReaction") Plain("UnitReaction", other) return unit and unit.reaction end
 function UnitIsTapDenied(token) local unit = Unit(token, "UnitIsTapDenied") return unit ~= nil and (unit.tapped or false) end
 function UnitCanAttack(attacker, token) local unit = Unit(token, "UnitCanAttack") return unit ~= nil and (unit.canAttack or false) end
+-- Whether the game draws the unit at all: not someone too far away to be seen (visible = false).
+function UnitIsVisible(token) local unit = Unit(token, "UnitIsVisible") return unit ~= nil and unit.visible ~= false end
+-- Whom the player can cast a helping spell on: a friend (canAssist says otherwise where a scenario needs it).
+function UnitCanAssist(helper, token)
+	local unit = Unit(token, "UnitCanAssist")
+	if not unit then
+		return false
+	end
+	if unit.canAssist ~= nil then
+		return unit.canAssist
+	end
+	return (unit.reaction or 4) >= 5 and not unit.canAttack
+end
 function UnitAffectingCombat(token) local unit = Unit(token, "UnitAffectingCombat") return unit ~= nil and (unit.combat or false) end
 function UnitPlayerControlled(token) local unit = Unit(token, "UnitPlayerControlled") return unit ~= nil and (unit.playerControlled or false) end
 -- Marked for fighting other players: sealed like the rest of who a unit is; the side it fights
@@ -2201,6 +2265,9 @@ end
 -- Range and raid marks: always sealed (SecretReturns). No mark is a plain nil.
 function UnitInRange(token)
 	local unit = Unit(token, "UnitInRange")
+	if M.noRangeWord and not (unit and unit.inGroup) then
+		return nil
+	end
 	if not unit then
 		return Seal(false), Seal(false)
 	end

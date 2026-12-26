@@ -42,7 +42,7 @@ local SETTING_LABELS = {
 	elite = "Dragon on elites and rares", portraitDragon = "Dragon around the portrait",
 	quest = "Questie's icon on quest creatures",
 	happiness = "Pet's mood", highlight = "Outline the one I have targeted",
-	points = "Combo points", totems = "Totems",
+	points = "Combo points", totems = "Totems and hawks",
 	growth = "Members go", spacing = "Gap between members", showPlayer = "Include me", showSolo = "Show when alone",
 	byRole = "Tanks first, then healers",
 	perColumn = "Members per column", columnGrowth = "Columns go", columnSpacing = "Gap between columns",
