@@ -1,8 +1,9 @@
 local ADDON, ns = ...
 
--- What stands in the player's totem slots: four small icons under the plate, each with the
--- sweep of its time left. The game's own row of them is part of its player frame, and gone with
--- it.
+-- What stands in the player's totem slots: four small icons under the plate, or over it for
+-- whoever chooses that (the setting totemSide; a hunter asked for it the day the hawks got their
+-- icons), each with the sweep of its time left. The game's own row of them is part of its player
+-- frame, and gone with it.
 --
 -- The game has four such slots, and they are not only a shaman's. Whatever it summons into one
 -- has an icon and a time there, for any class: on this client a shaman's totems, and the hawks a
@@ -44,6 +45,11 @@ end
 
 function Totems.Wanted(cfg, kind)
 	return cfg.totems and kind == "player" and USERS[PlayerClass()] or false
+end
+
+-- Whether the row stands over the plate. The marks keep clear of it there (Marks.lua).
+function Totems.Above(cfg, kind)
+	return (Totems.Wanted(cfg, kind) and cfg.totemSide == "above") or false
 end
 
 local function OnEnter(self)
@@ -138,9 +144,23 @@ function Totems.Layout(frame, cfg, on)
 	if not on then
 		return
 	end
-	local offset = Frame.TakeBelow(frame, SIZE)
+	-- Under the plate, or over it. Over it the row starts above the marks that ride the left
+	-- end of the plate's top edge and reach half their height over it (Marks.lua says how far):
+	-- the mark of a fight stands there, and a fight is when a hawk is out.
+	local above = cfg.totemSide == "above"
+	local offset
+	if above then
+		local lift = math.max(0, frame.edgeLeft + 1 - (frame.above + 3))
+		offset = Frame.TakeAbove(frame, SIZE + lift) + lift
+	else
+		offset = Frame.TakeBelow(frame, SIZE)
+	end
 	totems.holder:ClearAllPoints()
-	totems.holder:SetPoint("TOPLEFT", frame.body, "BOTTOMLEFT", 0, -offset)
+	if above then
+		totems.holder:SetPoint("BOTTOMLEFT", frame.body, "TOPLEFT", 0, offset)
+	else
+		totems.holder:SetPoint("TOPLEFT", frame.body, "BOTTOMLEFT", 0, -offset)
+	end
 	totems.holder:SetSize(SLOTS * (SIZE + GAP) - GAP, SIZE)
 	for place, slot in ipairs(PLACES[PlayerClass()] or IN_ORDER) do
 		local along = (place - 1) * (SIZE + GAP)
@@ -152,7 +172,11 @@ function Totems.Layout(frame, cfg, on)
 		local click = totems.clicks[slot]
 		if click then
 			click:ClearAllPoints()
-			click:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", along, -offset)
+			if above then
+				click:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", along, offset)
+			else
+				click:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", along, -offset)
+			end
 			click:SetSize(SIZE, SIZE)
 		end
 	end

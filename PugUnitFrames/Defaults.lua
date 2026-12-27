@@ -136,6 +136,7 @@ Defaults.UNIT_SPEC = {
 	dispel = Bool(),                  -- light the frame up in the color of a debuff the player can remove
 	points = Bool(),                  -- combo points on the target
 	totems = Bool(),                  -- what stands in the player's totem slots: a shaman's totems, a hunter's hawks
+	totemSide = Choice("below", "above"), -- and whether that row stands under the plate or over it
 	-- groups
 	growth = Choice("down", "up", "right", "left"), -- where the next member goes
 	spacing = Number(0, 40, 1),
@@ -160,7 +161,7 @@ Defaults.UNIT_SECTIONS = {
 		"hideParty",
 	} },
 	{ key = "bars", keys = {
-		"color", "roleColor", "invert", "fill", "powerHeight", "hideNoPower", "heals", "absorbs", "castbar", "castHeight", "castLocked", "castTime", "points", "totems",
+		"color", "roleColor", "invert", "fill", "powerHeight", "hideNoPower", "heals", "absorbs", "castbar", "castHeight", "castLocked", "castTime", "points", "totems", "totemSide",
 	} },
 	{ key = "text", keys = {
 		"name", "surname", "level", "levelBadge", "healthText", "powerText", "portrait", "mirror",
@@ -196,7 +197,7 @@ Defaults.UNITS = {
 		enabled = true, x = -290, y = -210, width = 232, height = 46, scale = 1.15, powerHeight = 12,
 		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "left",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above", reminders = true, reminderSide = "right",
-		castbar = true, castHeight = 20, castLocked = false, castTime = "both", threat = true, heals = true, marks = true, combat = true, totems = true,
+		castbar = true, castHeight = 20, castLocked = false, castTime = "both", threat = true, heals = true, marks = true, combat = true, totems = true, totemSide = "below",
 		restIcon = "moon", leader = false, role = false, pvp = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, calm = 1, hideInGroup = false,
 	},

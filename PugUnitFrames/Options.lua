@@ -42,7 +42,7 @@ local SETTING_LABELS = {
 	elite = "Dragon on elites and rares", portraitDragon = "Dragon around the portrait",
 	quest = "Questie's icon on quest creatures",
 	happiness = "Pet's mood", highlight = "Outline the one I have targeted",
-	points = "Combo points", totems = "Totems and hawks",
+	points = "Combo points", totems = "Totems and hawks", totemSide = "Totems and hawks go",
 	growth = "Members go", spacing = "Gap between members", showPlayer = "Include me", showSolo = "Show when alone",
 	byRole = "Tanks first, then healers",
 	perColumn = "Members per column", columnGrowth = "Columns go", columnSpacing = "Gap between columns",
@@ -70,6 +70,7 @@ local CHOICE_LABELS = {
 	ownPlace = { first = "First", last = "Last" },
 	castTime = { none = "None", left = "Time left", both = "Left / total" },
 	reminderSide = { right = "Right", left = "Left" },
+	totemSide = { below = "Below", above = "Above" },
 	restIcon = { moon = "Moon", zzz = "The game's Zzz" },
 	portraitDragon = { never = "Never", rare = "Rares", all = "Elites and rares" },
 }

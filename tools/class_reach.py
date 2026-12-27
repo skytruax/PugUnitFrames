@@ -21,6 +21,13 @@ Left out on purpose: marks and tricks that reach further than anything that hurt
 (Hunter's Mark at a hundred yards, Mind Soothe, Soothe Animal, Beast Lore). With those in the
 list a target would stay in full where nothing of use can be cast on it.
 
+Left out since 0.3.21: a hunter's Summon Hawk. It was in the list of 0.3.20 because it has no
+least distance and so closes the three yards between the blade's reach and the bow's. A hunter
+then found the target in full as far as Hunter's Mark reaches, a hundred yards. The tables give
+the talent 35 yards, and the two spells that put the hawks into the world the very hundred of
+Hunter's Mark ("Vision Range"); which of the two the game answers by cannot be seen from here.
+So a hunter is measured by the shots that player asked for, and by the blade.
+
 Of the spells of a name only those are taken that the class learns (the game's list of
 abilities by skill line) and that have a reach of their own: the tables hold the same names for
 creatures' spells and for effects that are cast on the caster.
@@ -42,7 +49,7 @@ CLASSES = [
     ("WARRIOR", 1, ["Charge", "Intercept", "Throw", "Shoot Bow", "Shoot Gun", "Shoot Crossbow", "Heroic Strike"], []),
     ("PALADIN", 2, ["Exorcism", "Hammer of Wrath", "Holy Shock", "Judgement", "Hammer of Justice"],
      ["Holy Light", "Flash of Light", "Holy Shock"]),
-    ("HUNTER", 4, ["Auto Shot", "Arcane Shot", "Summon Hawk", "Raptor Strike"], []),
+    ("HUNTER", 4, ["Auto Shot", "Arcane Shot", "Aimed Shot", "Raptor Strike"], []),
     ("ROGUE", 8, ["Throw", "Shoot Bow", "Shoot Gun", "Shoot Crossbow", "Shuriken Toss", "Sinister Strike"], []),
     ("PRIEST", 16, ["Mind Spike", "Smite", "Shadow Word: Pain", "Mind Blast"],
      ["Lesser Heal", "Heal", "Flash Heal", "Greater Heal", "Renew"]),

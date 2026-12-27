@@ -7452,6 +7452,163 @@ Test("a hunter's row has its room under the plate as a shaman's has, and a class
 	Equal(0, #ns.GetProblems())
 end)
 
+Test("the row of totems and hawks stands over the plate for whoever chooses that, above the marks on its edge, and the icons there start past it", function()
+	-- The hunter's question on 0.3.20: "is it possible to place the 'hawk' icon on top of the
+	-- unit frame? Is there no way to adjust its position?"
+	Player("HUNTER")
+	PugUnitFramesDB = { schema = 3, profiles = { Default = CopyTable(BENCH) } }
+	local cfg = PugUnitFramesDB.profiles.Default.units.player
+	cfg.debuffs, cfg.debuffSide, cfg.reminders = 4, "above", false
+	local ns = Login()
+	local frame = PugUnitFrames_player
+	local holder = frame.totems.holder
+	local icons = frame.auras.sides.above.container
+	cfg = ns.db.units.player
+	Equal("below", cfg.totemSide, "it starts under the plate, where it was")
+	Equal("TOPLEFT", holder.anchors[1][1])
+	Equal("BOTTOMLEFT", holder.anchors[1][3])
+	local under = holder.anchors[1][5]
+	Equal(-(3 + cfg.castHeight + 3), under, "under the cast bar's place")
+	Equal(3, icons.anchors[1][5], "and the icons over the plate start at its edge")
+
+	cfg.totemSide = "above"
+	ns.Refresh()
+	Equal(1, #holder.anchors, "the row hangs by one corner")
+	Equal("BOTTOMLEFT", holder.anchors[1][1], "its lower left")
+	Equal(frame.body, holder.anchors[1][2])
+	Equal("TOPLEFT", holder.anchors[1][3], "on the plate's upper left")
+	Equal(0, holder.anchors[1][4])
+	-- The mark of a fight rides the left end of the plate's top edge, half over it, and a fight
+	-- is when a hawk is out: the row starts a pixel above the mark.
+	Equal("TOPLEFT", frame.marks.state.anchors[1][3], "the mark of a fight is at that end")
+	local mark = ns.Frame.MarkSize(cfg) / 2
+	True(mark > 3, "and reaches further over the edge than the three a row keeps from it")
+	Equal(mark + 1, holder.anchors[1][5], "clear of it")
+	Equal(mark + 1 + 22 + 3, icons.anchors[1][5], "the icons over the plate start past the row")
+	-- The row itself is as it was: the two slots of the hawks first.
+	Equal(0, frame.totems.buttons[2].anchors[1][4], "slot 2")
+	Equal(25, frame.totems.buttons[3].anchors[1][4], "slot 3")
+	Equal(frame.totems.holder, frame.totems.buttons[2].anchors[1][2])
+	-- A hawk out, in a fight: drawn up there like down below.
+	M.SetCombat(true)
+	M.totems[2] = { name = "Hawk", icon = 132172, start = M.now, length = 18 }
+	M.Fire("PLAYER_TOTEM_UPDATE", 2)
+	Equal(1, Value(frame.totems.buttons[2].alpha))
+	M.totems[2] = nil
+	M.SetCombat(false)
+
+	-- With no mark at that end of the edge the row starts three over the plate, like any other.
+	cfg.combat, cfg.leader, cfg.role = false, false, false
+	ns.Refresh()
+	Equal(3, holder.anchors[1][5])
+	Equal(3 + 22 + 3, icons.anchors[1][5])
+	cfg.combat = true
+
+	cfg.totemSide = "below"
+	ns.Refresh()
+	Equal("TOPLEFT", holder.anchors[1][1], "and back under the plate")
+	Equal("BOTTOMLEFT", holder.anchors[1][3])
+	Equal(under, holder.anchors[1][5])
+	Equal(3, icons.anchors[1][5])
+	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a shaman's totems over the plate are clicked where they are seen", function()
+	Player("SHAMAN")
+	PugUnitFramesDB = { schema = 3, profiles = { Default = CopyTable(BENCH) } }
+	PugUnitFramesDB.profiles.Default.units.player.totemSide = "above"
+	local ns = Login()
+	local frame = PugUnitFrames_player
+	local totems = frame.totems
+	Equal("BOTTOMLEFT", totems.holder.anchors[1][1])
+	local over = totems.holder.anchors[1][5]
+	True(over > 0, "over the plate")
+	for slot = 1, 4 do
+		local click = totems.clicks[slot]
+		Equal(1, #click.anchors)
+		Equal("BOTTOMLEFT", click.anchors[1][1], "slot " .. slot .. ": the button that takes the click")
+		Equal(frame, click.anchors[1][2], "hangs on the unit button, as under the plate")
+		Equal("TOPLEFT", click.anchors[1][3])
+		Equal((slot - 1) * 25, click.anchors[1][4], "at its icon's place along the row")
+		Equal(over, click.anchors[1][5], "and at the row's height")
+	end
+	M.totems[1] = { icon = 310, start = M.now, length = 120 }
+	M.Fire("PLAYER_TOTEM_UPDATE", 1)
+	True(totems.clicks[1].mouse, "a totem's slot takes the mouse")
+	M.Press(totems.clicks[1], "RightButton")
+	Equal(1, M.destroyed[1], "and a right click sends it away")
+	-- Moved under the plate again, the buttons go with the icons.
+	ns.db.units.player.totemSide = "below"
+	ns.Refresh()
+	Equal("TOPLEFT", totems.clicks[2].anchors[1][1])
+	Equal("BOTTOMLEFT", totems.clicks[2].anchors[1][3])
+	Equal(totems.holder.anchors[1][5], totems.clicks[2].anchors[1][5])
+	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("with the row over the plate the raid mark keeps inside, as it does for icons there", function()
+	Player("HUNTER")
+	PugUnitFramesDB = { schema = 3, profiles = { Default = CopyTable(BENCH) } }
+	local cfg = PugUnitFramesDB.profiles.Default.units.player
+	cfg.name = false -- one line of text: the raid mark rides the middle of the top edge
+	local ns = Login()
+	local mark = PugUnitFrames_player.marks.raid
+	Equal("CENTER", mark.anchors[1][1], "on the edge")
+	Equal("TOP", mark.anchors[1][3])
+	ns.db.units.player.totemSide = "above"
+	ns.Refresh()
+	Equal("TOP", mark.anchors[1][1], "inside, under the edge")
+	Equal("TOP", mark.anchors[1][3])
+	True(mark.anchors[1][5] < 0)
+	-- Switched off, the row is not there to keep clear of.
+	ns.db.units.player.totems = false
+	ns.Refresh()
+	Equal("CENTER", mark.anchors[1][1])
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a class without totem slots is not moved by the row's side, and a side that is none is put right", function()
+	Player("MAGE")
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { player = { totemSide = "left", name = false, buffs = 4, buffSide = "above" } } } } }
+	local ns = Login()
+	local frame = PugUnitFrames_player
+	Equal("below", ns.db.units.player.totemSide, "a side that is none goes back to under the plate")
+	ns.db.units.player.totemSide = "above"
+	ns.Refresh()
+	Equal(nil, frame.totems, "no row is made for a mage")
+	Equal(3, frame.auras.sides.above.container.anchors[1][5], "and the icons over the plate start at its edge")
+	for _, kind in ipairs({ "target", "targettarget", "focus", "focustarget", "pet", "party", "partypet", "raid" }) do
+		Equal(nil, ns.db.units[kind].totemSide, kind .. " has no such setting")
+	end
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("settings from before the row had a side keep it under the plate, and the options offer the side on the player's frame only", function()
+	Player("HUNTER")
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { player = { totems = true } } } } }
+	local ns = Login()
+	Equal("below", ns.db.units.player.totemSide)
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	page.sections.bars:Click()
+	True(page.controls.totems:IsShown())
+	local choice = page.controls.totemSide
+	True(choice:IsShown(), "on the player's frame")
+	Equal("Below", choice.children[1]:GetText())
+	choice.children[1]:Click("LeftButton")
+	Equal("above", ns.db.units.player.totemSide)
+	Equal("Above", choice.children[1]:GetText())
+	Equal("BOTTOMLEFT", PugUnitFrames_player.totems.holder.anchors[1][1], "the row moves at once")
+	choice.children[1]:Click("LeftButton")
+	Equal("below", ns.db.units.player.totemSide, "round the end")
+	Equal("TOPLEFT", PugUnitFrames_player.totems.holder.anchors[1][1])
+	page.tabs.target:Click()
+	False(choice:IsShown(), "no other frame has the row")
+	Equal(0, #ns.GetProblems())
+end)
+
 Test("a class the game gives no totem slot has no row, no room for one and no line in /pug status", function()
 	Player("MAGE")
 	PugUnitFramesDB = { schema = 3, profiles = { Default = CopyTable(BENCH) } }
@@ -7520,7 +7677,7 @@ end)
 -- Spells with a reach, by their numbers in the game, and what this section sets up with them.
 local R = {
 	FIREBALL = 133, FIREBALL_2 = 143, FROSTBOLT = 116, INTELLECT = 1459,
-	AUTO_SHOT = 75, RAPTOR_STRIKE = 2973, SUMMON_HAWK = 1293241,
+	AUTO_SHOT = 75, RAPTOR_STRIKE = 2973, SUMMON_HAWK = 1293241, ARCANE_SHOT = 3044, AIMED_SHOT = 19434,
 	HEROIC_STRIKE = 78, CHARGE = 100,
 	SMITE = 585, LESSER_HEAL = 2050,
 }
@@ -7531,6 +7688,8 @@ R.SPELLS = {
 	[R.AUTO_SHOT] = { name = "Auto Shot", reach = 35, near = 8, harmful = true },
 	[R.RAPTOR_STRIKE] = { name = "Raptor Strike", reach = 5, harmful = true },
 	[R.SUMMON_HAWK] = { name = "Summon Hawk", reach = 35, harmful = true },
+	[R.ARCANE_SHOT] = { name = "Arcane Shot", reach = 35, near = 8, harmful = true },
+	[R.AIMED_SHOT] = { name = "Aimed Shot", reach = 35, near = 8, harmful = true },
 	[R.HEROIC_STRIKE] = { name = "Heroic Strike", reach = 5, harmful = true },
 	[R.CHARGE] = { name = "Charge", reach = 25, near = 8, harmful = true },
 	[R.SMITE] = { name = "Smite", reach = 30, harmful = true },
@@ -7574,10 +7733,13 @@ function R.Friend(distance, extra)
 	return fields
 end
 
--- The target moves to this distance, and the frame is looked at again.
+-- The target moves to this distance and stays there for a second, in which the frame is looked
+-- at again four times: someone who steps out of reach fades once that has lasted a moment.
 function R.At(distance, token)
 	M.units[token or "target"].distance = distance
-	M.Advance(0.25)
+	for _ = 1, 4 do
+		M.Advance(0.25)
+	end
 end
 
 Test("the target fades while it is out of reach of every attack the player knows, and is back within reach of one", function()
@@ -7717,22 +7879,139 @@ Test("a warrior's friends stay in full, and an enemy is within reach of a charge
 	Equal(0, #ns.GetProblems())
 end)
 
-Test("a hunter's target fades in the gap between blade and bow, unless a hawk can still be sent", function()
-	local ns = R.Login("HUNTER", { R.AUTO_SHOT, R.RAPTOR_STRIKE })
+Test("a hunter's target is measured by the shots and the blade, and fades beyond the bow whatever a hawk would reach", function()
+	-- A hunter's comment on 0.3.20: the fading "currently seems to use the range of Hunter's
+	-- Mark", a hundred yards, and "it would be better if it used the range of Arcane Shot, Aimed
+	-- Shot, etc. instead - basically the standard 8-35 yard spells". Summon Hawk was one of the
+	-- spells a hunter was measured by. The game's tables give the talent 35 yards, and the two
+	-- spells that put the hawks into the world Hunter's Mark's very hundred. Here is a game that
+	-- answers for the talent by those.
+	local ns = R.Login("HUNTER", { R.AUTO_SHOT, R.ARCANE_SHOT, R.AIMED_SHOT, R.RAPTOR_STRIKE, R.SUMMON_HAWK })
+	M.spells[R.SUMMON_HAWK].reach = 100
 	local frame, far = PugUnitFrames_target, ns.db.farAlpha
 	Target(R.Enemy(20))
 	Equal(1, frame.body.alpha, "in bow range")
+	R.At(34)
+	Equal(1, frame.body.alpha, "at its end")
 	R.At(40)
-	Near(far, frame.body.alpha, "beyond it")
+	Near(far, frame.body.alpha, "beyond the bow, though a hawk could be sent that far")
+	R.At(90)
+	Near(far, frame.body.alpha, "and further")
+	R.At(20)
+	Equal(1, frame.body.alpha, "back in bow range")
 	R.At(6)
-	Near(far, frame.body.alpha, "too near for the bow, too far for the blade")
+	Near(far, frame.body.alpha, "too near for the bow, too far for the blade: nothing of the hunter's reaches")
 	R.At(4)
 	Equal(1, frame.body.alpha, "in reach of the blade")
-	-- Summon Hawk has no least distance: once it is learned, the gap is closed.
-	M.knownSpells[R.SUMMON_HAWK] = true
-	M.Fire("SPELLS_CHANGED")
-	R.At(6)
-	Equal(1, frame.body.alpha, "a hawk can be sent")
+	Equal(nil, M.reachAsked[R.SUMMON_HAWK], "the hawk is not asked about")
+	True(M.reachAsked[R.AUTO_SHOT] > 0, "the shots are")
+	-- The spells a hunter is measured by, as the list has them.
+	local names = {}
+	for _, ranks in ipairs(ns.Elements.Range.reach.HUNTER.attack) do
+		names[#names + 1] = ranks[1]
+	end
+	Equal("75 3044 19434 2973", table.concat(names, " "), "Auto Shot, Arcane Shot, Aimed Shot, Raptor Strike")
+	for _, ranks in ipairs(ns.Elements.Range.reach.HUNTER.attack) do
+		for _, spell in ipairs(ranks) do
+			False(spell == 1293241 or spell == 1293525 or spell == 1293526 or spell == 1293527, "no rank of Summon Hawk")
+		end
+	end
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("someone who steps out of reach fades after a moment, so an enemy running through the gap between bow and blade makes no blink", function()
+	local ns = R.Login("HUNTER", { R.AUTO_SHOT, R.RAPTOR_STRIKE })
+	local frame, far = PugUnitFrames_target, ns.db.farAlpha
+	local function Moves(distance)
+		M.units.target.distance = distance
+		M.Advance(0.25) -- one look
+	end
+	Target(R.Enemy(20))
+	Equal(1, frame.body.alpha, "in bow range")
+	-- An enemy runs in: through the three yards neither the bow nor the blade reaches.
+	Moves(7)
+	Equal(1, frame.body.alpha, "in the gap, a quarter of a second: still in full")
+	Moves(6)
+	Equal(1, frame.body.alpha, "half a second")
+	Moves(4)
+	Equal(1, frame.body.alpha, "and at the blade: it never blinked")
+	-- One that stays in the gap is out of reach, and fades once that has lasted.
+	Moves(6)
+	Equal(1, frame.body.alpha)
+	Moves(6)
+	Moves(6)
+	Equal(1, frame.body.alpha, "three looks, just short of the wait")
+	Moves(6)
+	Near(far, frame.body.alpha, "the fourth: out of reach for longer than the wait")
+	Moves(6)
+	Near(far, frame.body.alpha, "and it stays faded")
+	-- Within reach again is drawn at once.
+	Moves(20)
+	Equal(1, frame.body.alpha, "back in bow range, at the next look")
+	-- Stepping out of reach and straight back in starts the wait afresh.
+	Moves(40)
+	Moves(40)
+	Equal(1, frame.body.alpha)
+	Moves(30)
+	Moves(40)
+	Moves(40)
+	Moves(40)
+	Equal(1, frame.body.alpha, "three looks out, after one in: not yet")
+	Moves(40)
+	Near(far, frame.body.alpha, "the fourth")
+	-- A target picked while it is out of reach is drawn faded at once: there is nothing to wait for.
+	Target(R.Enemy(20, { name = "Wolf" }))
+	Equal(1, frame.body.alpha)
+	Target(R.Enemy(60))
+	Near(far, frame.body.alpha, "another target, sixty yards away: faded as it is picked")
+	-- The focus keeps its own count.
+	Focus(R.Enemy(20, { name = "Boar" }))
+	local focus = PugUnitFrames_focus
+	Equal(1, focus.body.alpha)
+	M.units.focus.distance = 50
+	M.Advance(0.25)
+	Equal(1, focus.body.alpha, "the focus has only just stepped out")
+	Near(far, frame.body.alpha, "while the target is long out of reach")
+	M.Advance(0.25)
+	M.Advance(0.25)
+	M.Advance(0.25)
+	Near(far, focus.body.alpha)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status tells a hunter why a target is not measured: a friend, a corpse, someone out of sight", function()
+	-- The same hunter's line from the game, as 0.3.20 printed it: "Auto Shot -, Arcane Shot -,
+	-- Summon Hawk -, Raptor Strike -." Four dashes: nothing was asked about that target, and
+	-- the line did not say why.
+	local ns = R.Login("HUNTER", { R.AUTO_SHOT, R.ARCANE_SHOT, R.RAPTOR_STRIKE })
+	local frame, far = PugUnitFrames_target, ns.db.farAlpha
+	Target(R.Friend(60))
+	M.Advance(0.25)
+	Equal(1, Value(frame.body.alpha), "a friend sixty yards away: a hunter has nothing to measure a friend by")
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Range of target and focus: Auto Shot -, Arcane Shot -, Raptor Strike - (the target cannot be attacked, no spell here can measure this target: it fades only out of sight)."),
+		"the line says so")
+	-- Too far away to be drawn: that is where such a target fades, at about a hundred yards.
+	M.units.target.visible = false
+	M.Advance(0.25)
+	Near(far, frame.body.alpha, "out of sight")
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("(the target cannot be attacked, the target is out of sight, no spell here can measure this target: it fades only out of sight)."))
+	-- An enemy that has just been killed.
+	Target(R.Enemy(20, { dead = true }))
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Range of target and focus: Auto Shot -, Arcane Shot -, Raptor Strike - (the target is dead, no spell here can measure this target: it fades only out of sight)."))
+	-- A living enemy: the answers, and no note.
+	Target(R.Enemy(50))
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Range of target and focus: Auto Shot no, Arcane Shot no, Raptor Strike no."), "an enemy beyond the bow")
+	R.At(20)
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+	True(Printed("Range of target and focus: Auto Shot yes, Arcane Shot yes, Raptor Strike no."))
 	Equal(0, #ns.GetProblems())
 end)
 
@@ -7840,18 +8119,73 @@ Test("a priest's group member is measured by the healing spells, not by the game
 	Equal(0, #ns.GetProblems())
 end)
 
-Test("an answer the game seals all the same is not looked at and counts as none; one in numbers is read", function()
-	local ns = R.Login("MAGE", { R.FIREBALL })
+Test("an answer the game seals all the same is not looked at, and the frame fades by it; one in numbers is read", function()
+	-- Up to 0.3.20 a sealed answer counted as none, and the frame stayed in full. A sealed
+	-- answer is a yes or a no all the same: the game chooses the alpha by it, unread, as it does
+	-- for a party member's range.
+	local ns = R.Login("MAGE", { R.FIREBALL, R.FROSTBOLT })
 	local frame, far = PugUnitFrames_target, ns.db.farAlpha
 	M.reachSealed = true
 	Target(R.Enemy(60))
 	M.Advance(1)
-	Equal(1, Value(frame.body.alpha), "no telling: in full")
+	Sealed(frame.body.alpha, "what comes of a sealed answer is sealed")
+	Near(far, Value(frame.body.alpha), "beyond both spells: faded")
+	Near(far, Value(frame.body.shadow.holder.alpha), "and the shadow")
+	R.At(33)
+	Equal(1, Value(frame.body.alpha), "Frostbolt is short of it, Fireball reaches: one yes is enough")
+	R.At(20)
+	Equal(1, Value(frame.body.alpha), "both reach")
+	R.At(36)
+	Near(far, Value(frame.body.alpha), "and out again")
+	M.units.target.distance = 20
+	M.Advance(0.25)
+	Equal(1, Value(frame.body.alpha))
+	M.units.target.distance = 60
+	M.Advance(0.25)
+	Near(far, Value(frame.body.alpha), "a sealed answer is the game's own choice at every look: nothing is held back, since nothing is known")
+	-- A friend is asked about with the helping spells, sealed or not.
+	M.knownSpells[R.INTELLECT] = true
+	M.Fire("SPELLS_CHANGED")
+	Target(R.Friend(40))
+	M.Advance(0.25)
+	Near(far, Value(frame.body.alpha), "a friend beyond Arcane Intellect")
+	R.At(10)
+	Equal(1, Value(frame.body.alpha))
+	Equal(0, #ns.GetProblems(), "nothing sealed was read")
+	Equal(0, #M.luaErrors)
+
 	M.reachSealed, M.reachAsNumbers = false, true
+	Target(R.Enemy(60))
 	M.Advance(0.25)
 	Near(far, frame.body.alpha, "0 is no")
 	R.At(20)
 	Equal(1, frame.body.alpha, "1 is yes")
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.luaErrors)
+end)
+
+Test("a spell the game answers for in the open counts beside one it seals", function()
+	local ns = R.Login("MAGE", { R.FIREBALL, R.FROSTBOLT })
+	local frame, far = PugUnitFrames_target, ns.db.farAlpha
+	-- Only Frostbolt's answer is sealed.
+	local real = C_Spell.IsSpellInRange
+	C_Spell.IsSpellInRange = function(spell, unit)
+		M.reachSealed = spell == R.FROSTBOLT
+		local answer = real(spell, unit)
+		M.reachSealed = false
+		return answer
+	end
+	Target(R.Enemy(33))
+	M.Advance(0.25)
+	Equal(1, frame.body.alpha, "an open yes settles it")
+	PlainValue(frame.body.alpha, "without the sealed one being used")
+	R.At(36)
+	Near(far, Value(frame.body.alpha), "an open no and a sealed no: faded")
+	R.At(31)
+	M.spells[R.FIREBALL].reach = 20 -- Fireball out, Frostbolt in: only the sealed answer says yes
+	R.At(25)
+	Equal(1, Value(frame.body.alpha), "the sealed yes brings it back")
+	Sealed(frame.body.alpha)
 	Equal(0, #ns.GetProblems())
 	Equal(0, #M.luaErrors)
 end)
@@ -7934,22 +8268,22 @@ Test("/pug status names the spells the range is measured by, and what the game s
 	Target(R.Enemy(33))
 	M.printed = {}
 	SlashCmdList.PUGUNITFRAMES("status")
-	True(Printed("Range of target and focus: Fireball yes, Frostbolt no, Arcane Intellect -."), "an enemy: the attacks answered for, the helping spell not asked about")
+	True(Printed("Range of target and focus: Fireball yes, Frostbolt no, Arcane Intellect - (the target cannot be helped)."), "an enemy: the attacks answered for, the helping spell not asked about, and why")
 	Target(R.Friend(10))
 	M.printed = {}
 	SlashCmdList.PUGUNITFRAMES("status")
-	True(Printed("Range of target and focus: Fireball -, Frostbolt -, Arcane Intellect yes."))
+	True(Printed("Range of target and focus: Fireball -, Frostbolt -, Arcane Intellect yes (the target cannot be attacked)."))
 	M.reachSealed = true
 	M.printed = {}
 	SlashCmdList.PUGUNITFRAMES("status")
-	True(Printed("Range of target and focus: Fireball -, Frostbolt -, Arcane Intellect sealed."), "a sealed answer is said to be one")
+	True(Printed("Range of target and focus: Fireball -, Frostbolt -, Arcane Intellect sealed (the target cannot be attacked)."), "a sealed answer is said to be one")
 	-- A spell the game gives no answer for, although it is one for this target: said apart from
 	-- a spell that is not asked about.
 	M.reachSealed = false
 	M.spells[R.INTELLECT].reach = nil
 	M.printed = {}
 	SlashCmdList.PUGUNITFRAMES("status")
-	True(Printed("Range of target and focus: Fireball -, Frostbolt -, Arcane Intellect no answer."))
+	True(Printed("Range of target and focus: Fireball -, Frostbolt -, Arcane Intellect no answer (the target cannot be attacked)."))
 	M.spells[R.INTELLECT].reach = 30
 
 	-- Switched off on both frames, the line still says what would be asked.
@@ -7958,7 +8292,7 @@ Test("/pug status names the spells the range is measured by, and what the game s
 	ns.Refresh()
 	M.printed = {}
 	SlashCmdList.PUGUNITFRAMES("status")
-	True(Printed("Range of target and focus: Fireball -, Frostbolt -, Arcane Intellect yes (switched off)."))
+	True(Printed("Range of target and focus: Fireball -, Frostbolt -, Arcane Intellect yes (the target cannot be attacked, switched off)."))
 	Equal(0, #ns.GetProblems())
 end)
 

@@ -364,6 +364,9 @@ function Frame.Layout(frame)
 	frame.barWidth = cfg.width - frame.barLeft - frame.barRight
 	frame.powerHeight = cfg.powerHeight
 	frame.below, frame.above = 0, 0
+	-- Marks.lua says here how far over the plate's top edge the marks at its left end reach; a
+	-- row that stands over the plate there starts above them (Totems.lua).
+	frame.edgeLeft = 0
 	-- Texts.lua says here how high above the middle of the health bar the name's line runs, when
 	-- the plate has two lines of text; the marks keep clear of it.
 	frame.nameRow = nil

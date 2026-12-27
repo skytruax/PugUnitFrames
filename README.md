@@ -121,7 +121,8 @@ healer and damage and a flag on anyone marked for fighting players, each of them
 want it; shields drawn after the health as healing on its way is, with a pale cap on the end of
 the bar when there is more shield than room; combo points on the target for rogues and
 druids, a druid's mana under the form's bar, a hunter's pet's mood, totems under the player for
-shamans, sent away with a right click, and in the same row a hunter's hawks with their time left; a
+shamans, sent away with a right click, and in the same row a hunter's hawks with their time left,
+under the frame or over it; a
 target and a focus that fade while they are out of reach of your spells, if you switch that on;
 party frames when you are alone, if you like to see yourself
 there, first or last among them, in order of role if you like; a tank's and a healer's health bar

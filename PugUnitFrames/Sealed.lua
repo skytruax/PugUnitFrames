@@ -326,11 +326,12 @@ end
 -- Whether one of the player's spells reaches a unit, as the game says it: "yes", "no", or
 -- "nothing" where it gives no answer (the spell cannot be cast on that unit at all). Blizzard
 -- documents the answer as one that is never sealed, and its own controller bar reads it in a
--- fight. Should it come back sealed all the same it is not looked at, and counts as no answer.
+-- fight. Should it come back sealed all the same it is not looked at: it is "sealed", and handed
+-- back as it is for the game's own arithmetic (ReachToAlpha).
 local function Reaches(spell, unit)
 	local answer = C_Spell.IsSpellInRange(spell, unit)
 	if issecretvalue(answer) then
-		return "sealed"
+		return "sealed", answer
 	elseif answer == true or answer == 1 then
 		return "yes"
 	elseif answer == false or answer == 0 then
@@ -356,17 +357,20 @@ local function Asked(unit, kind)
 end
 
 -- Returns whether one of these spells reaches the unit, and whether one of them said it does not.
-local function Reach(unit, kind, spells)
+-- An answer the game sealed is neither: it is put into `sealed`, unread.
+local function Reach(unit, kind, spells, sealed)
 	if #spells == 0 or not Asked(unit, kind) then
 		return false, false
 	end
 	local beyond = false
 	for _, spell in ipairs(spells) do
-		local answer = Reaches(spell, unit)
+		local answer, kept = Reaches(spell, unit)
 		if answer == "yes" then
 			return true, false
 		elseif answer == "no" then
 			beyond = true
+		elseif answer == "sealed" then
+			sealed[#sealed + 1] = kept
 		end
 	end
 	return false, beyond
@@ -386,24 +390,48 @@ end
 -- and beyond while none does and one says so, or while it is out of sight altogether. Where no
 -- spell can tell, a member of the group still has the game's own word on being in range, as on
 -- the party frames; anyone else is drawn in full.
-function Sealed.ReachToAlpha(regions, unit, attacks, helps, nearAlpha, farAlpha)
-	local near, beyond = Reach(unit, "attack", attacks)
+--
+-- An answer the game hands over sealed is a yes or a no all the same. It is not read: the game
+-- itself chooses between the two alphas by it, as it does for a party member's range, so the
+-- frame fades in a fight too should the game seal these there. With several sealed answers the
+-- unit is within reach if one of them says yes.
+--
+-- Returns what came of it: "near", "far" (out of reach, in the open), "sealed" (the game chose,
+-- and only it knows which) or "open" (nothing could tell). With `hold` a unit found out of reach
+-- is drawn in full once more all the same: Range.lua asks for that while the unit has only just
+-- stepped out, so that someone running through the gap between a bow's reach and a blade's
+-- does not make the frame blink.
+function Sealed.ReachToAlpha(regions, unit, attacks, helps, nearAlpha, farAlpha, hold)
+	local sealed = {}
+	local near, beyond = Reach(unit, "attack", attacks, sealed)
 	if not near then
-		local helped, tooFar = Reach(unit, "help", helps)
+		local helped, tooFar = Reach(unit, "help", helps, sealed)
 		near, beyond = helped, beyond or tooFar
 	end
-	local alpha = nearAlpha
-	if not near and (beyond or OutOfSight(unit)) then
-		alpha = farAlpha
-	elseif not near then
-		local inRange, checked = UnitInRange(unit)
-		if not IsPlainNil(inRange) and not IsPlainNil(checked) then
-			alpha = Either(checked, Either(inRange, nearAlpha, farAlpha), nearAlpha)
+	local alpha, verdict = nearAlpha, "near"
+	if not near then
+		if #sealed > 0 then
+			verdict, alpha = "sealed", farAlpha
+			for index = #sealed, 1, -1 do
+				alpha = Either(sealed[index], nearAlpha, alpha)
+			end
+		elseif beyond or OutOfSight(unit) then
+			verdict = "far"
+			if not hold then
+				alpha = farAlpha
+			end
+		else
+			verdict = "open"
+			local inRange, checked = UnitInRange(unit)
+			if not IsPlainNil(inRange) and not IsPlainNil(checked) then
+				alpha = Either(checked, Either(inRange, nearAlpha, farAlpha), nearAlpha)
+			end
 		end
 	end
 	for _, region in ipairs(regions) do
 		region:SetAlpha(alpha)
 	end
+	return verdict
 end
 
 -- For /pug status: what the game answers for each of these spells and a unit right now, as
@@ -416,6 +444,26 @@ function Sealed.ReachAnswers(unit, kind, spells)
 		answers[index] = asked and Reaches(spell, unit) or "unasked"
 	end
 	return answers
+end
+
+-- For /pug status: what the game says of a unit that decides whether it is asked about at all,
+-- each as "yes", "no" or "sealed": is it dead, can the player attack it, can the player help it,
+-- is it near enough for the game to draw it. A line of dashes for every spell says nothing by
+-- itself; with these it says why.
+local function Word(value)
+	if issecretvalue(value) then
+		return "sealed"
+	end
+	return value and "yes" or "no"
+end
+
+function Sealed.ReachState(unit)
+	return {
+		dead = Word(UnitIsDeadOrGhost(unit)),
+		attack = Word(UnitCanAttack("player", unit)),
+		help = Word(UnitCanAssist("player", unit)),
+		seen = Word(UnitIsVisible(unit)),
+	}
 end
 
 -- The raid mark (star, circle, ...) on a unit: one cell of the game's own sheet of eight.

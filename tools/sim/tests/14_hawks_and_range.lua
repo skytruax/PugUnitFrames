@@ -186,9 +186,9 @@ test("switched on, the target's frame fades out of the mage's reach and is back 
 	Tick(0.25)
 	assertAlmostEquals(1, frame.body:GetAlpha(), 0.001)
 
-	assertEquals("Range of target and focus: Fireball no answer, Arcane Intellect -.", StatusLine("Range of target and focus"), "no answer for the attack, and the helping spell is not asked about an enemy")
+	assertEquals("Range of target and focus: Fireball no answer, Arcane Intellect - (the target cannot be helped).", StatusLine("Range of target and focus"), "no answer for the attack, and the helping spell is not asked about an enemy: the line says why")
 	reach[FIREBALL] = false
-	assertEquals("Range of target and focus: Fireball no, Arcane Intellect -.", StatusLine("Range of target and focus"))
+	assertEquals("Range of target and focus: Fireball no, Arcane Intellect - (the target cannot be helped).", StatusLine("Range of target and focus"))
 
 	-- Switched off again: in full, and left alone.
 	Tick(0.25)
@@ -200,7 +200,7 @@ test("switched on, the target's frame fades out of the mage's reach and is back 
 	local questions = #asked
 	Tick(1)
 	assertEquals(questions, #asked, "and nothing is asked any more")
-	assertEquals("Range of target and focus: Fireball no, Arcane Intellect - (switched off).", StatusLine("Range of target and focus"))
+	assertEquals("Range of target and focus: Fireball no, Arcane Intellect - (the target cannot be helped, switched off).", StatusLine("Range of target and focus"))
 
 	reach, asked = {}, {}
 	A_Admin.ClearTarget()

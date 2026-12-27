@@ -157,6 +157,9 @@ function Marks.Layout(frame, cfg, on)
 			fromLeft = fromLeft + 1
 		end
 	end
+	-- A mark on the edge stands half over it: whatever is stacked over this end of the plate
+	-- starts above that.
+	frame.edgeLeft = fromLeft > 0 and small * 0.5 or 0
 
 	-- The game's Zs in the moon's place, for whoever chose them (ShowState shows them).
 	marks.zzz = (has.state and frame.kind == "player" and cfg.restIcon == "zzz") or false
@@ -183,9 +186,10 @@ function Marks.Layout(frame, cfg, on)
 		local clear = math.max(0, fromRight * step - (frame.barRight - pixel))
 		marks.raid:SetSize(size, size)
 		marks.raid:SetPoint("RIGHT", frame.health, "RIGHT", -(4 + clear), frame.nameRow)
-	elseif not narrow and ns.Elements.Auras.Room(cfg).above > 0 then
-		-- One line of text and icons standing above the plate: inside, under the top edge, where
-		-- it keeps clear of the icons (a long name runs under it).
+	elseif not narrow and (ns.Elements.Auras.Room(cfg).above > 0 or ns.Elements.Totems.Above(cfg, frame.kind)) then
+		-- One line of text and icons standing above the plate (buffs, debuffs, or the row of
+		-- totems and hawks): inside, under the top edge, where it keeps clear of the icons (a
+		-- long name runs under it).
 		marks.raid:SetSize(big, big)
 		marks.raid:SetPoint("TOP", body, "TOP", 0, -2 * pixel)
 	else

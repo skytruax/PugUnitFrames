@@ -204,6 +204,7 @@ M.spells = {}
 M.knownSpells = {}
 M.spellAsks = 0 -- how often the addon asked whether a spell is known
 M.reachAsks = 0 -- how often it asked whether a spell reaches someone
+M.reachAsked = {} -- [spell] = how often about that one
 M.reachSaysNo = false    -- a game that answers "no", not nothing, for a spell that cannot be cast on the unit at all
 M.reachSealed = false    -- a game that seals whether a spell reaches someone, whatever its documentation says
 M.reachAsNumbers = false -- a game that answers 1 and 0, as the old function of that name did
@@ -242,6 +243,7 @@ C_Spell = {
 	-- documentation does not say: M.reachSaysNo is the second reading.
 	IsSpellInRange = function(spell, token)
 		M.reachAsks = M.reachAsks + 1
+		M.reachAsked[Unseal(spell)] = (M.reachAsked[Unseal(spell)] or 0) + 1
 		if M.reachFails then
 			error("IsSpellInRange: the game would not answer", 2)
 		end

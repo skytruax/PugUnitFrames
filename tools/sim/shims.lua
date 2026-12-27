@@ -65,6 +65,11 @@ Shim(_G, "GetTotemDuration", function(slot)
 	return duration
 end)
 
+-- Whether a spell is one that goes on by itself once begun (Auto Shot). Blizzard's own controller
+-- bar asks it of a hunter who has a target, to choose its attack icon. Nobody shoots in the
+-- simulator: no.
+Shim(C_Spell, "IsAutoRepeatSpell", function() return false end)
+
 -- Nothing comes back when there is no pet that has a mood, which is the simulator's case.
 C_PetInfo = C_PetInfo or {}
 Shim(C_PetInfo, "GetPetHappiness", function() end)

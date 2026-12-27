@@ -12,7 +12,9 @@ local ADDON, ns = ...
 -- it helps with. Someone who can be attacked is within reach while one of the attacks reaches
 -- them, someone who can be helped while one of the helping spells does, and beyond it they fade.
 -- Where none of the spells can tell (a class with nothing to cast on a friend, a corpse) the
--- frame stays in full. /pug status says which spells are asked about and what the game answers.
+-- frame stays in full until the unit is too far away for the game to draw it at all, which is at
+-- about a hundred yards. /pug status says which spells are asked about, what the game answers,
+-- and why a spell is not asked about the target.
 local Frame, Sealed = ns.Frame, ns.Sealed
 local L = ns.L
 local GROUPED = ns.Defaults.GROUPED
@@ -24,6 +26,12 @@ Range.events = { "UNIT_IN_RANGE_UPDATE", "UNIT_CONNECTION" }
 -- The game sends no word of how far away a target or a focus is: their frames are looked at
 -- again this often, in seconds, while they are up.
 local LOOK_AGAIN = 0.2
+-- Someone who was within reach fades once they have been out of it for this long, in seconds.
+-- Several classes have a gap between what they reach with a blade and what they reach with a
+-- bow or a charge (from five to eight yards), and an enemy who runs in crosses it in less than
+-- this: without the wait the frame would blink each time. A unit that is out of reach when it is
+-- picked is drawn faded at once.
+local FAR_FOR = 0.7
 
 -- BEGIN class reach (written by tools/class_reach.py from the game's tables, build 1.60.1.71619)
 local CLASS_REACH = {
@@ -92,8 +100,8 @@ local CLASS_REACH = {
 			{ -- Arcane Shot, 35 yards
 				3044, 14281, 14282, 14283, 14284, 14285, 14286, 14287,
 			},
-			{ -- Summon Hawk, 35 yards
-				1293241, 1293525, 1293526, 1293527,
+			{ -- Aimed Shot, 35 yards
+				19434, 20900, 20901, 20902, 20903, 20904,
 			},
 			{ -- Raptor Strike, 5 yards
 				2973, 14260, 14261, 14262, 14263, 14264, 14265, 14266, 409691, 409693, 409748, 409750,
@@ -307,6 +315,7 @@ local function OnUpdate(self, elapsed)
 	end
 	self.since = 0
 	local frame = self.frame
+	self.again = true -- a look by the clock, at the same unit as the last one
 	if frame.unit and not ns.Try(Range.Update, frame, frame.unit) then
 		self.failed = true
 		self:Hide()
@@ -343,7 +352,18 @@ function Range.Update(frame, unit)
 		Sealed.RangeToAlpha(frame.body.shadow.holder, unit, 1, ns.db.farAlpha)
 	elseif not watch.failed then
 		local spells = Known()
-		Sealed.ReachToAlpha(watch.fading, unit, spells.attack, spells.help, 1, ns.db.farAlpha)
+		-- A look by the clock that finds the unit out of reach, after one that found it within
+		-- reach, does not fade it until that has lasted (FAR_FOR). Any other look draws what it
+		-- finds: the first at a new target, and one that finds the unit within reach again.
+		local again, now = watch.again, GetTime()
+		watch.again = nil
+		local hold = (again and watch.near and (watch.farSince == nil or now - watch.farSince < FAR_FOR)) or false
+		local verdict = Sealed.ReachToAlpha(watch.fading, unit, spells.attack, spells.help, 1, ns.db.farAlpha, hold)
+		if verdict == "far" and hold then
+			watch.farSince = watch.farSince or now
+		else
+			watch.near, watch.farSince = verdict == "near", nil
+		end
 	end
 end
 
@@ -354,15 +374,23 @@ end
 -- says of it and the target right now: yes, no, no answer, or a dash where the spell is not
 -- asked about this target (an attack and a friend). That answer is the whole of this fading,
 -- and only the game can give it: with this line in a report, it is known.
+--
+-- A dash has a reason, and the line says it. The first report from the game (a hunter, 0.3.20)
+-- was four dashes and nothing else, which left open whether the target had been a friend, a
+-- corpse or too far away to be drawn, and so what the game would have answered for an enemy.
 function Range.Status()
 	local spells, names = Known(), {}
 	local words = { yes = L["yes"], no = L["no"], unasked = "-", nothing = L["no answer"], sealed = L["sealed"] }
 	local targeted = UnitExists("target")
+	local asked = 0
 	for _, kind in ipairs({ "attack", "help" }) do
 		for index, answer in ipairs(Sealed.ReachAnswers("target", kind, spells[kind])) do
 			local spell = spells[kind][index]
 			local name = C_Spell.GetSpellName(spell) or tostring(spell)
 			names[#names + 1] = targeted and name .. " " .. words[answer] or name
+			if answer ~= "unasked" then
+				asked = asked + 1
+			end
 		end
 	end
 	if #names == 0 then
@@ -372,6 +400,24 @@ function Range.Status()
 	local notes = {}
 	if not targeted then
 		notes[#notes + 1] = L["no target"]
+	else
+		local state = Sealed.ReachState("target")
+		if state.dead ~= "no" then
+			notes[#notes + 1] = L["the target is dead"]
+		else
+			if #spells.attack > 0 and state.attack ~= "yes" then
+				notes[#notes + 1] = L["the target cannot be attacked"]
+			end
+			if #spells.help > 0 and state.help ~= "yes" then
+				notes[#notes + 1] = L["the target cannot be helped"]
+			end
+		end
+		if state.seen == "no" then
+			notes[#notes + 1] = L["the target is out of sight"]
+		end
+		if asked == 0 then
+			notes[#notes + 1] = L["no spell here can measure this target: it fades only out of sight"]
+		end
 	end
 	if not (units.target.enabled and units.target.range or units.focus.enabled and units.focus.range) then
 		notes[#notes + 1] = L["switched off"]

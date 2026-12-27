@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.3.21
+
+After a player's report:
+
+- **A hunter is measured by the shots.** With "Fade when out of range" on, a hunter saw the target fade only at about a hundred yards, as far as Hunter's Mark reaches, where the shots reach 35. What kept it lit cannot be seen from outside the game. Of the spells a hunter was measured by, Summon Hawk is the only one with a hundred yards about it (the spells that put the hawks into the world reach that far), so it no longer counts. A hunter is now measured by Auto Shot, Arcane Shot and Aimed Shot, as that player asked, and by Raptor Strike for hand to hand.
+- **The range line of `/pug status` says why.** A dash after a spell means that spell is not asked about your target. The line now gives the reason: the target cannot be attacked, cannot be helped, is dead, or is out of sight. The first report from the game was four dashes and nothing else, which told nobody what the target had been.
+- If the game hands over its answers about range sealed in a fight, the frame now fades by them all the same, the way the party frames fade. Until now such an answer counted as none and the frame stayed in full.
+
+New, asked for by a player:
+
+- **The row of totems and hawks can stand over the player frame.** "Totems and hawks go" (Options > Frames > Player > Bars): Below, where it was, or Above. Above, the row starts just over the marks on the frame's top edge, buff or debuff icons you keep above the frame start past it, and a shaman's totems are sent away with a right click there as they are below.
+
+Good to know:
+
+- A target that steps out of reach now fades once that has lasted a moment (0.7 seconds), and is back in full at once when it is within reach again. A hunter, a warrior and a rogue have a gap between what the blade reaches and what the bow or a charge reaches, from 5 to 8 yards, and an enemy running in through it made the frame blink. One that stays in the gap still fades: nothing reaches it there. Up to 0.3.20 Summon Hawk covered a hunter's gap.
+- A target that none of your spells can be cast on has nothing to be measured by: a friend, for a hunter, a warrior or a rogue. Its frame stays in full until it is out of sight, which is at about a hundred yards. A friend who is in your group still fades by the game's own word, as on the party frames.
+- If a target still fades at the wrong distance: target an enemy that is alive, stand where the frame is wrong, type `/pug status` and send the line "Range of target and focus". It then reads like "Auto Shot no, Arcane Shot no, Raptor Strike no".
+
 ## v0.3.20
 
 Fixed, reported by a player:
