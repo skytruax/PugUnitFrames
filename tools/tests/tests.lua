@@ -688,7 +688,7 @@ Test("the in-combat mark has a switch of its own, apart from the other marks", f
 	Equal(0, #ns.GetProblems())
 end)
 
-Test("the in-combat mark starts switched off on raid frames, and on wherever the other marks start on", function()
+Test("the in-combat mark starts switched off on the raid frames and on the target, and on wherever else the other marks start on", function()
 	PugUnitFramesDB = {}
 	local ns = Login()
 	local units = ns.db.units
@@ -697,7 +697,8 @@ Test("the in-combat mark starts switched off on raid frames, and on wherever the
 	True(units.focus.combat)
 	True(units.targettarget.combat)
 	False(units.raid.combat, "the whole raid fights at once: a mark on each member says little")
-	False(units.target.combat, "as the target's other marks")
+	False(units.target.combat, "nor on the target, which has its raid mark from the start since 0.3.22")
+	True(units.target.marks)
 	False(units.pet.combat)
 	Equal(0, #ns.GetProblems())
 end)
@@ -2099,7 +2100,8 @@ Test("a new player starts with the author's own settings", function()
 	Equal(12, units.player.powerHeight)
 	Equal(20, units.player.castHeight)
 	Equal(6, units.target.buffs)
-	False(units.target.marks, "no marks on the target")
+	True(units.target.marks, "the raid mark on the target, since 0.3.22")
+	False(units.target.combat, "and no in-combat mark on it")
 	True(units.party.castbar, "cast bars on the party")
 	Equal(13, units.party.castHeight)
 	True(units.party.level, "and levels")
@@ -8367,5 +8369,227 @@ Test("a list of spells that came out empty is worked out again a few seconds lat
 	M.Advance(0.25)
 	True(M.spellAsks > asks, "but at the game's word it is")
 	Near(far, frame.body.alpha)
+	Equal(0, #ns.GetProblems())
+end)
+
+---------------------------------------------------------------------------
+-- The target's raid mark from the start, and its line in /pug status
+---------------------------------------------------------------------------
+-- A player asked why the raid leader's mark was not on the target frame: it was a switch, and
+-- from 0.3.4 to 0.3.21 it started switched off there. What this section sets up.
+local K = {
+	OGRE = { name = "Ogre", level = 60, health = 900, healthMax = 1000, reaction = 2, canAttack = true },
+	-- The frames of a fresh install that have their marks on, as the line lists them.
+	FRESH = "; marks on: player, target, targettarget, focus, focustarget, party.",
+	WITHOUT_TARGET = "; marks on: player, targettarget, focus, focustarget, party.",
+}
+
+function K.Marked(mark)
+	local fields = CopyTable(K.OGRE)
+	fields.raidMark = mark
+	return fields
+end
+
+-- /pug status, and only what it prints this time.
+function K.Status()
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+end
+
+Test("a new player's target frame shows the raid leader's mark, and still no in-combat mark", function()
+	PugUnitFramesDB = {}
+	local ns = Login("WARRIOR")
+	Target(K.Marked(8))
+	local marks = PugUnitFrames_target.marks
+	True(marks.raid:IsVisible(), "the skull, on a frame nobody set up")
+	Sealed(marks.raid.cell, "which mark it is stays the game's sealed word")
+	Equal(8, Value(marks.raid.cell))
+	Equal("RIGHT", marks.raid.anchors[1][1], "at the end of the name's line")
+	M.units.target.combat = true
+	M.Fire("UNIT_FLAGS", "target")
+	False(marks.state:IsShown(), "the in-combat mark has a switch of its own, and that starts off here")
+	Target(K.OGRE)
+	False(marks.raid:IsShown(), "nothing for a target nobody marked")
+	M.units.target.raidMark = 1
+	M.Fire("RAID_TARGET_UPDATE")
+	True(marks.raid:IsVisible(), "a mark given while it is the target")
+	Equal(1, Value(marks.raid.cell))
+	M.SetCombat(true)
+	Target(K.Marked(3))
+	True(marks.raid:IsVisible(), "in a fight too")
+	Equal(3, Value(marks.raid.cell))
+	Target(K.OGRE)
+	False(marks.raid:IsShown())
+	M.SetCombat(false)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("settings saved before the target started with its raid mark keep it without, until its switch is ticked or the frame is reset", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { target = { marks = false, combat = false } } } } }
+	local ns = Login("WARRIOR")
+	False(ns.db.units.target.marks, "what was saved stays as it was")
+	Target(K.Marked(8))
+	local frame = PugUnitFrames_target
+	False(frame.made.Marks and frame.marks.raid:IsVisible() or false, "so no mark arrives with the update")
+
+	-- The player's steps: Options > Frames > Target > Marks, and the box.
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	page.tabs.target:Click()
+	page.sections.marks:Click()
+	local box = page.controls.marks
+	True(box:IsShown(), "the switch is on the target's Marks page")
+	Equal("Marks (raid icon, ready check)", box.Text:GetText())
+	False(box:GetChecked(), "unticked, as it was saved")
+	box:SetChecked(true)
+	box:Click()
+	True(ns.db.units.target.marks)
+	False(ns.db.units.target.combat, "the in-combat mark is left as it was")
+	True(frame.marks.raid:IsVisible(), "the skull is there at once")
+	Equal(8, Value(frame.marks.raid.cell))
+	box:SetChecked(false)
+	box:Click()
+	False(frame.marks.raid:IsVisible(), "and gone again with the tick")
+
+	SlashCmdList.PUGUNITFRAMES("reset target")
+	True(ns.db.units.target.marks, "a frame put back to how it starts has its raid mark")
+	False(ns.db.units.target.combat)
+	True(frame.marks.raid:IsVisible())
+	Equal(8, Value(frame.marks.raid.cell))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status says what the game answers for the target's raid mark, and whether it is on the frame", function()
+	PugUnitFramesDB = {}
+	local ns = Login("WARRIOR")
+	K.Status()
+	True(Printed("Raid mark: no target" .. K.FRESH))
+	Target(K.OGRE)
+	K.Status()
+	True(Printed("Raid mark: the target has none" .. K.FRESH), "nobody marked it")
+	Target(K.Marked(8))
+	K.Status()
+	True(Printed("Raid mark: the target has one (sealed), drawn" .. K.FRESH), "which one is the game's to know")
+	True(Printed("No errors recorded."))
+	M.SetCombat(true)
+	K.Status()
+	True(Printed("Raid mark: the target has one (sealed), drawn" .. K.FRESH), "in a fight too")
+	M.SetCombat(false)
+	-- The line is asked for by a player who sees no mark: the status itself draws nothing.
+	Target(K.OGRE)
+	K.Status()
+	False(PugUnitFrames_target.marks.raid:IsShown())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status says why a mark is not on the target frame: its marks switched off, or the whole frame", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { target = { marks = false } } } } }
+	local ns = Login("WARRIOR")
+	local units = ns.db.units
+	Target(K.Marked(3))
+	K.Status()
+	True(Printed("Raid mark: the target has one (sealed), not drawn (the target frame has its marks switched off)" .. K.WITHOUT_TARGET),
+		"settings from before 0.3.22: the line names the switch")
+	units.target.marks = true
+	ns.Refresh()
+	K.Status()
+	True(Printed("Raid mark: the target has one (sealed), drawn" .. K.FRESH))
+
+	units.target.enabled = false
+	ns.Refresh()
+	K.Status()
+	True(Printed("Raid mark: the target has one (sealed), not drawn (frame switched off)" .. K.WITHOUT_TARGET),
+		"a frame that is switched off is not listed with those that have marks, whatever its switch says")
+	units.target.marks = false
+	ns.Refresh()
+	K.Status()
+	True(Printed("Raid mark: the target has one (sealed), not drawn (frame switched off)" .. K.WITHOUT_TARGET),
+		"switched off altogether: that is the reason given, not its marks")
+	units.target.enabled, units.target.marks = true, true
+	ns.Refresh()
+
+	-- A mark the game names and the frame does not show, for no reason this file knows: said
+	-- as it is, with nothing after it. That would be a fault in here.
+	PugUnitFrames_target.marks.raid:Hide()
+	K.Status()
+	True(Printed("Raid mark: the target has one (sealed), not drawn" .. K.FRESH))
+
+	for _, kind in ipairs(ns.Defaults.KINDS) do
+		units[kind].marks = false
+	end
+	ns.Refresh()
+	K.Status()
+	True(Printed("Raid mark: the target has one (sealed), not drawn (the target frame has its marks switched off); marks on: -."))
+	Target(nil)
+	K.Status()
+	True(Printed("Raid mark: no target; marks on: -."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status after a login in a fight says the frames are not built yet, not that a mark is missing", function()
+	PugUnitFramesDB = {}
+	Player("WARRIOR")
+	M.combat = true
+	local ns = Login()
+	False(ns.IsBuilt())
+	M.SetUnit("target", K.Marked(8))
+	K.Status()
+	True(Printed("Raid mark: the target has one (sealed), not drawn (not built yet (waiting for the fight to end))" .. K.FRESH))
+	M.SetCombat(false)
+	M.UpdateUnitWatch()
+	True(ns.IsBuilt())
+	K.Status()
+	True(Printed("Raid mark: the target has one (sealed), drawn" .. K.FRESH))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status gives a raid mark's number where the game says it openly", function()
+	M.plainRaidMarks = true
+	PugUnitFramesDB = {}
+	local ns = Login("WARRIOR")
+	Target(K.Marked(8))
+	local mark = PugUnitFrames_target.marks.raid
+	True(mark:IsVisible(), "drawn from a plain number as from a sealed one")
+	Equal(8, mark.cell)
+	K.Status()
+	True(Printed("Raid mark: the target has one (8), drawn" .. K.FRESH))
+	Target(K.OGRE)
+	K.Status()
+	True(Printed("Raid mark: the target has none" .. K.FRESH))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a raid mark the game cannot be asked about is an error on record, and the rest of /pug status is still printed", function()
+	PugUnitFramesDB = {}
+	local ns = Login("WARRIOR")
+	Target(K.OGRE)
+	M.raidMarkFails = true
+	K.Status()
+	False(Printed("Raid mark:"), "no line is made up")
+	True(Printed("Range of target and focus:"), "the lines before it")
+	True(Printed("Errors recorded this session:"), "and after it")
+	True(Printed("the raid mark cannot be had"), "with what went wrong")
+	Equal(1, #ns.GetProblems())
+	Equal(1, #M.luaErrors, "and the game was told")
+	wipe(M.luaErrors) -- this scenario's own doing, not a failure of it
+end)
+
+Test("the raid mark's line of /pug status is in the game's language", function()
+	M.locale = "deDE"
+	PugUnitFramesDB = {}
+	local ns = Login("WARRIOR")
+	Target(K.Marked(8))
+	K.Status()
+	True(Printed("Schlachtzugssymbol: das Ziel hat eines (versiegelt), gezeichnet; Markierungen an: player, target, targettarget, focus, focustarget, party."))
+	ns.db.units.target.marks = false
+	ns.Refresh()
+	K.Status()
+	True(Printed("Schlachtzugssymbol: das Ziel hat eines (versiegelt), nicht gezeichnet (am Zielfenster sind die Markierungen ausgeschaltet); Markierungen an: player, targettarget, focus, focustarget, party."))
+	Target(K.OGRE)
+	K.Status()
+	True(Printed("Schlachtzugssymbol: das Ziel hat keines; Markierungen an: player, targettarget, focus, focustarget, party."))
+	Target(nil)
+	K.Status()
+	True(Printed("Schlachtzugssymbol: kein Ziel; Markierungen an: player, targettarget, focus, focustarget, party."))
 	Equal(0, #ns.GetProblems())
 end)

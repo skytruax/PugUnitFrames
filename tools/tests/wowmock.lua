@@ -86,6 +86,8 @@ local M = {
 	emptySlotsHaveSpans = false, -- an empty totem slot has a span of time all the same (the documentation's word, not the game's)
 	emptySlotsSayOnlyNo = false, -- out of a fight an empty totem slot answers "no" and nothing after it
 	totemSlotsUnanswered = false, -- the game answers nothing at all about a totem slot (MayReturnNothing)
+	plainRaidMarks = false, -- a client that says a raid mark's number openly
+	raidMarkFails = false,  -- asking for a unit's raid mark raises an error
 }
 Mock = M
 
@@ -2264,7 +2266,9 @@ function UnitIsGroupLeader(token)
 	return SealIf(IdentitySealed(unit), unit.leader or false)
 end
 
--- Range and raid marks: always sealed (SecretReturns). No mark is a plain nil.
+-- Range and raid marks: always sealed (SecretReturns). No mark is a plain nil. (That is this
+-- model's reading of "Nilable = true": the game has not been heard on it. M.plainRaidMarks is a
+-- client that does not seal the mark, M.raidMarkFails one where the asking raises an error.)
 function UnitInRange(token)
 	local unit = Unit(token, "UnitInRange")
 	if M.noRangeWord and not (unit and unit.inGroup) then
@@ -2276,9 +2280,13 @@ function UnitInRange(token)
 	return Seal(unit.inRange), Seal(unit.rangeChecked)
 end
 function GetRaidTargetIndex(token)
+	assert(not M.raidMarkFails, "the raid mark cannot be had")
 	local unit = Unit(token, "GetRaidTargetIndex")
 	if not unit or not unit.raidMark then
 		return nil
+	end
+	if M.plainRaidMarks then
+		return unit.raidMark
 	end
 	return Seal(unit.raidMark)
 end

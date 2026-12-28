@@ -201,11 +201,14 @@ Defaults.UNITS = {
 		restIcon = "moon", leader = false, role = false, pvp = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, calm = 1, hideInGroup = false,
 	},
+	-- The target has its raid mark from the start since 0.3.22: from 0.3.4 it started without,
+	-- and a player looked for the raid leader's mark there and took it for missing. Nothing is
+	-- drawn for a target nobody marked. The in-combat mark stays switched off, as since 0.3.4.
 	target = {
 		enabled = true, x = 290, y = -210, width = 232, height = 46, scale = 1.15, powerHeight = 12,
 		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "right",
 		buffs = 6, debuffs = 18, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above",
-		castbar = true, castHeight = 20, castLocked = true, castTime = "both", marks = false, combat = false, points = true,
+		castbar = true, castHeight = 20, castLocked = true, castTime = "both", marks = true, combat = false, points = true,
 		leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true, range = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},

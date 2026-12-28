@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.22
+
+After a player's question:
+
+- **The target frame has its raid icon from the start.** A player asked whether the raid leader's mark on a target was supported. It is, by a switch, and since 0.3.4 that switch had started switched off on the target's frame. New settings, and a target frame you reset, now start with it on. Nothing is drawn on a target nobody marked. The in-combat mark has its own switch and still starts switched off there.
+- **`/pug status` has a new line, "Raid mark".** It says what the game answers when it is asked for your target's mark: none, or one, with "sealed" where the game keeps which one to itself. It says whether the mark is drawn on the target frame and, where it is not, why. And it lists the frames that have their marks switched on.
+
+Good to know:
+
+- **Settings you already have are not changed.** If the raid leader's marks are missing on your target frame, tick "Marks (raid icon, ready check)" under Options > Frames > Target > Marks. Every frame has that switch.
+- The mark sits at the end of the name's line, or at the middle of the top edge on a frame with a single line of text.
+- If a mark does not show with the switch on: target the marked creature, type `/pug status` and send the line "Raid mark".
+
 ## v0.3.21
 
 After a player's report:

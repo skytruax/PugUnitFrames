@@ -598,6 +598,11 @@ local function Status()
 	if measured then
 		ns.Print(L["Range of target and focus"] .. ": " .. reach .. ".")
 	end
+	-- The target's raid mark, said apart as well: what the game answers and whether it is drawn.
+	local looked, mark = ns.Try(ns.Elements.Marks.Status)
+	if looked then
+		ns.Print(L["Raid mark"] .. ": " .. mark .. ".")
+	end
 	-- The totem slots, said apart: a failure in the asking is reported and the rest still printed.
 	local asked, totems = ns.Try(ns.Elements.Totems.Status)
 	if asked and totems then

@@ -7,6 +7,7 @@ local ADDON, ns = ...
 -- plays in the group (tank, healer, damage) and a flag for someone marked for fighting other
 -- players. Those three start switched off: each has its own setting.
 local Frame, Sealed = ns.Frame, ns.Sealed
+local L = ns.L
 
 local Marks = { name = "Marks" }
 
@@ -294,6 +295,52 @@ function Marks.Update(frame, unit, event)
 			end)
 		end
 	end
+end
+
+---------------------------------------------------------------------------
+-- /pug status
+---------------------------------------------------------------------------
+-- The target's raid mark, for a report from the game: what the game answers when asked for it,
+-- whether the mark is on the target frame, why not where it is not, and which frames have their
+-- marks switched on at all. That answer is all a raid mark is drawn from, and only the game can
+-- give it: nobody has yet said from the game that a mark was seen on one of these frames.
+--
+-- Read from a report: "the target has none" of a target the raid leader marked says that the
+-- game keeps the mark from addons. "Has one (sealed)" of a target nobody marked says that the
+-- game seals its "none" as well, which the drawing takes for a mark. "Has one" with "not drawn"
+-- and no reason after it says that the fault is in here.
+function Marks.Status()
+	local units = ns.db.units
+	local on = {}
+	for _, kind in ipairs(ns.Defaults.KINDS) do
+		if units[kind].enabled and units[kind].marks then
+			on[#on + 1] = kind
+		end
+	end
+	local where = L["marks on:"] .. " " .. (#on > 0 and table.concat(on, ", ") or "-")
+	if not UnitExists("target") then
+		return L["no target"] .. "; " .. where
+	end
+	local answer = Sealed.RaidMarkAnswer("target")
+	if answer == "none" then
+		return L["the target has none"] .. "; " .. where
+	end
+	local said = L["the target has one"] .. " (" .. (answer == "sealed" and L["sealed"] or tostring(answer)) .. "), "
+	local cfg, frame = units.target, ns.Units.Get("target")
+	if frame and frame.made.Marks and frame.marks.raid:IsVisible() then
+		said = said .. L["drawn"]
+	else
+		local why
+		if not cfg.enabled then
+			why = L["frame switched off"]
+		elseif not cfg.marks then
+			why = L["the target frame has its marks switched off"]
+		elseif not frame then
+			why = L["not built yet (waiting for the fight to end)"]
+		end
+		said = said .. L["not drawn"] .. (why and " (" .. why .. ")" or "")
+	end
+	return said .. "; " .. where
 end
 
 Frame.Register(Marks)

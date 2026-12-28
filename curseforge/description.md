@@ -70,6 +70,7 @@ Click a frame to target, with Shift, Ctrl or Alt held as well, and right-click f
 
 - The game's own unit frames and cast bar step aside for these. Each can be kept: Options > AddOns > Pug Unit Frames.
 - The raid frames start switched off, and the game's own raid frames stay until you switch these on: Options > Frames > Raid > Show this frame. With them on, the party frames step aside while you are in a raid; switch "Hide the party frames in a raid" off there to have both.
+- A raid icon on your target, your focus or someone in your group is drawn on their frame. The switch is "Marks (raid icon, ready check)" (Options > Frames > Marks), frame by frame; the pets' frames start without it.
 - The in-combat mark has its own switch on every frame (Options > Frames > Marks).
 - Your party's pets have frames of their own from the start (Options > Frames > Party pets). Switch them off there if you would rather not see them, or move them with /pug unlock.
 - So has your focus's target, beside the focus frame (Options > Frames > Target of focus): it is there while you have a focus and the focus has a target.

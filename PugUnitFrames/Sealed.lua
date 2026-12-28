@@ -479,6 +479,19 @@ function Sealed.RaidMarkToTexture(texture, unit)
 	texture:Show()
 end
 
+-- For /pug status: what the game answers when asked for a unit's raid mark, told without
+-- looking at a sealed answer: "none" (it names no mark), "sealed" (a mark, and which one the
+-- game keeps to itself), or the mark's number where the game says it openly.
+function Sealed.RaidMarkAnswer(unit)
+	local index = GetRaidTargetIndex(unit)
+	if IsPlainNil(index) then
+		return "none"
+	elseif issecretvalue(index) then
+		return "sealed"
+	end
+	return index
+end
+
 -- How much the unit is being attacked, from 0 (not at all) to 3 (everything is on it), shown on
 -- three stacked outlines: outline i runs from i-1 to i, so it is drawn once the level reaches i.
 function Sealed.ThreatToBars(bars, unit)
