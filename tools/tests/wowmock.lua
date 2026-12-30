@@ -16,6 +16,14 @@
 --     and runs the addon's initialConfigFunction for each, as SecureGroupHeaders.lua does;
 --   * some of the game's own frames carry a forbidden aspect and refuse to have their events
 --     touched, which the first simulator run of this addon showed the client does;
+--   * whatever a protected frame is pinned to (anchored to, directly or through other frames)
+--     can itself not be moved or sized by addon code in combat;
+--   * an aura container that holds a group, and every aura button, runs no layout scripts, and
+--     only a frame that runs none either may be pinned to one: a descendant, or a frame made
+--     from the game's template for it (DisableUntrustedLayoutScriptsTemplate);
+--   * an aura button passes every click on to what lies under it, and a click that no frame
+--     takes goes to the world behind the interface (M.ClickOn works out where a click lands
+--     from the frames' real places);
 --   * an error the addon hands to the game's error handler fails the test that caused it.
 --
 -- What this cannot model, Lua 5.1 being what it is: comparing a sealed value with == and testing
@@ -87,6 +95,14 @@ local M = {
 	emptySlotsSayOnlyNo = false, -- out of a fight an empty totem slot answers "no" and nothing after it
 	totemSlotsUnanswered = false, -- the game answers nothing at all about a totem slot (MayReturnNothing)
 	plainRaidMarks = false, -- a client that says a raid mark's number openly
+	auraButtonLacks = {},  -- [method] = true: a client whose aura buttons have no such method (SetDurationText, SetCancelAuraButtons)
+	timeTextRefusesWords = false, -- an aura button takes a text for the time, but not with a formatter of the addon's
+	timeTextRefused = false, -- an aura button refuses a text for the time, however it is handed over
+	noTimeWords = false,   -- a client whose formatter for seconds lacks what the game sets its own up with for auras
+	noLayoutTemplate = false, -- a client without the template for frames that run no layout scripts
+	cancelled = {},        -- buffs the game took off at a click on their icon: { unit =, id = }
+	casts = {},            -- spells a secure button cast at a click: { spell =, unit = }
+	worldClicks = {},      -- clicks that no frame took: they went to the world behind the interface
 	raidMarkFails = false,  -- asking for a unit's raid mark raises an error
 }
 Mock = M
@@ -664,6 +680,8 @@ end
 -- words look like in the game is not written down anywhere: "2.5s" here is this model's.
 Enum.SecondsFormatterAbbreviation = { None = 0, Truncate = 1, OneLetter = 2 }
 Enum.SecondsFormatterIntervalWhitespace = { Preserve = 0, Strip = 1, StripIgnoreLocale = 2 }
+Enum.SecondsFormatterInterval = { Seconds = 0, Minutes = 1, Hours = 2, Days = 3 }
+Enum.SecondsFormatterRounding = { RoundUp = 0, Truncate = 1 }
 Enum.DurationTextBindingProperty = { RemainingDuration = 0, RemainingPercent = 1, ElapsedDuration = 2, ElapsedPercent = 3, TotalDuration = 4, StartTime = 5, EndTime = 6 }
 
 local function OneOf(enum, value)
@@ -694,9 +712,57 @@ function SECONDS:SetMillisecondsThreshold(threshold)
 	assert(type(threshold) == "number" and threshold >= 0, "SetMillisecondsThreshold needs a number")
 	rawset(self, "tenthsBelow", threshold)
 end
+-- What the game sets its own formatter for auras up with (Blizzard_AuraContainerShared.lua): how
+-- fractions of a second go, the smallest unit, the largest unit by a curve over the seconds, how
+-- many units are written, and whether the last one is rounded up.
+function SECONDS:SetRounding(rounding)
+	assert(not M.noTimeWords, "attempt to call method 'SetRounding' (a nil value)")
+	Plain("SetRounding", rounding)
+	assert(OneOf(Enum.SecondsFormatterRounding, rounding), "SetRounding: not a rounding mode")
+	rawset(self, "truncates", rounding == Enum.SecondsFormatterRounding.Truncate)
+end
+function SECONDS:SetCanRoundUpLastUnit(can)
+	Plain("SetCanRoundUpLastUnit", can)
+	assert(type(can) == "boolean", "SetCanRoundUpLastUnit needs a boolean")
+	rawset(self, "roundsUp", can)
+end
+function SECONDS:SetMinInterval(interval)
+	Plain("SetMinInterval", interval)
+	assert(OneOf(Enum.SecondsFormatterInterval, interval), "SetMinInterval: not an interval")
+	rawset(self, "minInterval", interval)
+end
+function SECONDS:SetMaxIntervalCurve(curve)
+	assert(type(curve) == "table" and curve.points and not curve.isColor, "SetMaxIntervalCurve needs a number curve")
+	assert(curve.type == Enum.LuaCurveType.Step, "this model takes a step curve for the largest unit, as the game's own formatter has")
+	rawset(self, "maxIntervalCurve", curve)
+end
+function SECONDS:SetDesiredUnitCount(count)
+	Plain("SetDesiredUnitCount", count)
+	assert(type(count) == "number" and count >= 1 and count == math.floor(count), "SetDesiredUnitCount needs a whole number")
+	assert(count == 1, "this model writes one unit")
+	rawset(self, "units", count)
+end
+local UNIT_SECONDS = { [0] = 1, [1] = 60, [2] = 3600, [3] = 86400 }
+local UNIT_LETTER = { [0] = "s", [1] = "m", [2] = "h", [3] = "d" }
+local UNIT_WORD = { [0] = "sec", [1] = "min", [2] = "hr", [3] = "day" }
 local function WriteSeconds(formatter, value)
 	local short = rawget(formatter, "abbreviation") == Enum.SecondsFormatterAbbreviation.OneLetter
 	local gap = rawget(formatter, "strip") and "" or " "
+	local curve = rawget(formatter, "maxIntervalCurve")
+	if curve then
+		-- One unit, the one the curve gives for a time this long: the seconds whole, a larger
+		-- unit rounded up where the formatter may ("30m" for a buff with 29:59 left).
+		local unit = Evaluate(curve, value)
+		local count
+		if unit == 0 then
+			count = rawget(formatter, "truncates") and math.floor(value) or math.ceil(value)
+		elseif rawget(formatter, "roundsUp") then
+			count = math.ceil(value / UNIT_SECONDS[unit])
+		else
+			count = math.floor(value / UNIT_SECONDS[unit])
+		end
+		return ("%d"):format(count) .. gap .. (short and UNIT_LETTER[unit] or UNIT_WORD[unit])
+	end
 	if value < (rawget(formatter, "tenthsBelow") or 0) then
 		return ("%.1f"):format(value) .. gap .. (short and "s" or "sec")
 	elseif value < 60 then
@@ -879,27 +945,89 @@ local function Forbid(self)
 	end
 end
 
+-- Whether a protected frame is pinned to this one, directly or through other frames.
+local function HoldsProtected(region, seen)
+	seen = seen or {}
+	if seen[region] then
+		return false
+	end
+	seen[region] = true
+	for dependent in pairs(region.dependents or {}) do
+		if dependent.protected or HoldsProtected(dependent, seen) then
+			return true
+		end
+	end
+	return false
+end
+
+-- What a protected frame is pinned to can not be moved or sized by addon code in combat either.
+local function GuardPlace(self, what)
+	Guard(self, what)
+	if M.combat and insecure() and HoldsProtected(self) then
+		M.blocked[#M.blocked + 1] = (self.name or self.widget or "?") .. ":" .. what
+		error(("a protected frame is pinned to this %s: addon code cannot call %s on it in combat"):format(self.widget or "region", what), 3)
+	end
+end
+
+-- Whether something runs no layout scripts: one of the game's aura buttons, an aura container
+-- that holds a group, anything on one of those, or a frame made from the game's template for it.
+local function RunsNoLayoutScripts(region)
+	while region do
+		if region.layoutScriptsOff or region.widget == "AuraButton" or (region.widget == "AuraContainer" and #(region.groups or {}) > 0) then
+			return true
+		end
+		region = region.owner or region.parent
+	end
+	return false
+end
+
+-- Pins `self` to `other`. The game refuses to pin to something that runs no layout scripts
+-- anything that does run them: an addon could read from those what the game keeps sealed.
+local function Pin(self, other)
+	if type(other) ~= "table" then
+		return
+	end
+	if insecure() and RunsNoLayoutScripts(other) and not RunsNoLayoutScripts(self) then
+		error("SetPoint: cannot be anchored to an object that runs no layout scripts (UntrustedLayoutScriptExecution): make the frame from DisableUntrustedLayoutScriptsTemplate", 3)
+	end
+	other.dependents = other.dependents or setmetatable({}, { __mode = "k" })
+	other.dependents[self] = true
+end
+local function Unpin(self)
+	for _, anchor in ipairs(self.anchors) do
+		for index = 2, 3 do
+			local other = anchor[index]
+			if type(other) == "table" and other.dependents then
+				other.dependents[self] = nil
+			end
+		end
+	end
+end
+
 -- Region: what textures, font strings and frames share --------------------
 function Region:GetParent() return self.parent end
 function Region:SetPoint(point, ...)
-	Guard(self, "SetPoint")
+	GuardPlace(self, "SetPoint")
 	Plain("SetPoint", point, ...)
 	assert(type(point) == "string", "SetPoint needs a point name")
+	Pin(self, (...))
 	self.anchors[#self.anchors + 1] = { point, ... }
 end
-function Region:ClearAllPoints() Guard(self, "ClearAllPoints") self.anchors = {} end
+function Region:ClearAllPoints() GuardPlace(self, "ClearAllPoints") Unpin(self) self.anchors = {} end
 function Region:SetAllPoints(other)
-	Guard(self, "SetAllPoints")
+	GuardPlace(self, "SetAllPoints")
+	Unpin(self)
+	Pin(self, other or self.parent)
 	self.anchors = { { "ALL", other or self.parent } }
 end
 function Region:SetSize(width, height)
-	Guard(self, "SetSize")
+	GuardPlace(self, "SetSize")
 	Plain("SetSize", width, height)
 	assert(type(width) == "number" and type(height) == "number", "SetSize needs two numbers")
 	self.width, self.height = width, height
 end
-function Region:SetWidth(width) Guard(self, "SetWidth") Plain("SetWidth", width) assert(type(width) == "number") self.width = width end
-function Region:SetHeight(height) Guard(self, "SetHeight") Plain("SetHeight", height) assert(type(height) == "number") self.height = height end
+function Region:SetWidth(width) GuardPlace(self, "SetWidth") Plain("SetWidth", width) assert(type(width) == "number") self.width = width end
+function Region:SetHeight(height) GuardPlace(self, "SetHeight") Plain("SetHeight", height) assert(type(height) == "number") self.height = height end
 function Region:GetWidth() return self.width or 0 end
 function Region:GetHeight() return self.height or 0 end
 function Region:IsShown() return self.shown end
@@ -1437,6 +1565,154 @@ function M.Press(button, mouseButton, modifiers)
 	M.modifiers = ""
 end
 
+---------------------------------------------------------------------------
+-- Where a frame is, and where a click lands
+---------------------------------------------------------------------------
+-- A region's rectangle from its anchors, as the game works it out: left, bottom, width, height
+-- in the units of the frames around it, or nothing where it has no place (no anchors, or
+-- pinned to something that has none). Scale is left out: what is measured here are frames of
+-- one unit frame, which share theirs. The screen's middle is where a frame pinned to nothing
+-- stands, as for the handles.
+local EDGE = { TOPLEFT = { "left", "top" }, TOP = { "centerX", "top" }, TOPRIGHT = { "right", "top" },
+	LEFT = { "left", "centerY" }, CENTER = { "centerX", "centerY" }, RIGHT = { "right", "centerY" },
+	BOTTOMLEFT = { "left", "bottom" }, BOTTOM = { "centerX", "bottom" }, BOTTOMRIGHT = { "right", "bottom" } }
+function M.Rect(region, seen)
+	if region == UIParent then
+		return -UIParent.width / 2, -UIParent.height / 2, UIParent.width, UIParent.height
+	end
+	-- `seen` holds what is being worked out further up: something pinned to itself has no place.
+	seen = seen or {}
+	if seen[region] then
+		return nil
+	end
+	seen[region] = true
+	local known = {}
+	for _, anchor in ipairs(region.anchors) do
+		local point, other, otherPoint, x, y = anchor[1], anchor[2], anchor[3], anchor[4], anchor[5]
+		if type(other) == "number" then
+			-- SetPoint(point, x, y): against the parent, at the same point.
+			other, otherPoint, x, y = region.parent or UIParent, point, anchor[2], anchor[3]
+		elseif type(other) == "string" then
+			other = _G[other]
+		elseif other == nil then
+			other = region.parent or UIParent
+		end
+		local left, bottom, width, height = M.Rect(other, seen)
+		if not left then
+			seen[region] = nil
+			return nil
+		end
+		if point == "ALL" then
+			known.left, known.right, known.bottom, known.top = left, left + width, bottom, bottom + height
+		else
+			local at = { left = left, centerX = left + width / 2, right = left + width, bottom = bottom, centerY = bottom + height / 2, top = bottom + height }
+			local theirs, mine = EDGE[otherPoint or point], EDGE[point]
+			assert(theirs and mine, "this model does not know the point " .. tostring(point))
+			known[mine[1]] = at[theirs[1]] + (x or 0)
+			known[mine[2]] = at[theirs[2]] + (y or 0)
+		end
+	end
+	seen[region] = nil
+	local width, height = region.width or 0, region.height or 0
+	local left, bottom
+	if known.left and known.right then
+		left, width = known.left, known.right - known.left
+	elseif known.left then
+		left = known.left
+	elseif known.right then
+		left = known.right - width
+	elseif known.centerX then
+		left = known.centerX - width / 2
+	end
+	if known.bottom and known.top then
+		bottom, height = known.bottom, known.top - known.bottom
+	elseif known.bottom then
+		bottom = known.bottom
+	elseif known.top then
+		bottom = known.top - height
+	elseif known.centerY then
+		bottom = known.centerY - height / 2
+	end
+	if not left or not bottom then
+		return nil
+	end
+	return left, bottom, width, height
+end
+
+-- Whether a frame takes the mouse: one that was told to, and a button unless told not to.
+local function TakesMouse(frame)
+	if frame.mouse ~= nil then
+		return frame.mouse
+	end
+	return frame.widget == "Button" or frame.widget == "CheckButton" or frame.widget == "AuraButton"
+end
+
+-- One of the game's aura buttons and whatever is on it passes every click on (the forbidden
+-- aspect AlwaysPropagateInput, which "propagates to any children").
+local function PassesOn(frame)
+	while frame do
+		if frame.widget == "AuraButton" then
+			return true
+		end
+		frame = frame.parent
+	end
+	return false
+end
+
+-- The frames a click at this place falls on, the topmost first: those that are on screen, take
+-- the mouse and have the place inside them. A frame without a width or a height has no inside.
+function M.FramesAt(x, y)
+	local found = {}
+	for order, frame in ipairs(M.frames) do
+		if frame.widget ~= "Cooldown" and frame:IsVisible() and TakesMouse(frame) then
+			local left, bottom, width, height = M.Rect(frame)
+			if left and width > 0 and height > 0 and x >= left and x <= left + width and y >= bottom and y <= bottom + height then
+				found[#found + 1] = { frame = frame, order = order }
+			end
+		end
+	end
+	table.sort(found, function(a, b)
+		if a.frame.level ~= b.frame.level then
+			return a.frame.level > b.frame.level
+		end
+		return a.order > b.order
+	end)
+	local frames = {}
+	for index, entry in ipairs(found) do
+		frames[index] = entry.frame
+	end
+	return frames
+end
+
+-- A click of the mouse at a place: the topmost frame there has it, and where that one passes
+-- its clicks on, the next one under it has it as well, and so on down. A click that no frame
+-- keeps is a click on the world. Returns the frames that had the click, in order.
+function M.ClickAt(x, y, mouseButton, modifiers)
+	mouseButton = mouseButton or "LeftButton"
+	local had, kept = {}, false
+	for _, frame in ipairs(M.FramesAt(x, y)) do
+		had[#had + 1] = frame
+		if frame.scripts.OnClick or frame.widget == "AuraButton" then
+			M.Press(frame, mouseButton, modifiers)
+		end
+		if not PassesOn(frame) then
+			kept = true
+			break
+		end
+	end
+	if not kept then
+		M.worldClicks[#M.worldClicks + 1] = { button = mouseButton, x = x, y = y }
+	end
+	return had
+end
+
+-- A click in the middle of a frame.
+function M.ClickOn(frame, mouseButton, modifiers)
+	local left, bottom, width, height = M.Rect(frame)
+	assert(left and width > 0 and height > 0, "this frame has no place on the screen to click")
+	return M.ClickAt(left + width / 2, bottom + height / 2, mouseButton, modifiers)
+end
+
 Inherit(CheckButton, Button)
 function CheckButton:SetChecked(checked) Plain("SetChecked", checked) self.checked = checked and true or false end
 function CheckButton:GetChecked() return self.checked end
@@ -1459,15 +1735,21 @@ local CLASSES = { Frame = Frame, StatusBar = StatusBar, Cooldown = Cooldown, But
 ---------------------------------------------------------------------------
 -- An attribute as a secure button looks it up for a click: with the keys held and the button,
 -- then with "any keys", then with "any button", then bare (SecureButton_GetModifiedAttribute).
+-- A button here is the left or the right mouse button, or a name an attribute gave the click
+-- (see "helpbutton" below), which goes into an attribute's name after a hyphen. Where the frame
+-- has no such attribute and says "useparent-<name>", its parent is asked the same.
 local function ClickAttribute(self, name, mouseButton)
 	local prefix = M.modifiers
-	local suffix = mouseButton == "RightButton" and "2" or "1"
+	local suffix = mouseButton == "RightButton" and "2" or mouseButton == "LeftButton" and "1" or "-" .. mouseButton
 	local attributes = self.attributes
 	local value = attributes[prefix .. name .. suffix]
 	if value == nil then value = attributes["*" .. name .. suffix] end
 	if value == nil then value = attributes[prefix .. name .. "*"] end
 	if value == nil then value = attributes["*" .. name .. "*"] end
 	if value == nil then value = attributes[name] end
+	if value == nil and (attributes["useparent-" .. name] or attributes["useparent*"]) and self.parent and self.parent.attributes then
+		value = ClickAttribute(self.parent, name, mouseButton)
+	end
 	return value
 end
 
@@ -1493,16 +1775,46 @@ end
 
 -- What Blizzard's SecureActionButton_OnClick does: it acts on the press or on the release of a
 -- click, as the "cast on key down" setting says, and passes over the other.
+--
+-- A click is given another name by whom it would fall on (SecureTemplates.lua,
+-- GetConvertedButtonUnitAndActionType): "harmbutton" for a unit the player can attack,
+-- "helpbutton" for one the player can help, and what the click does is then looked up under
+-- that name. For a unit that is neither, and where there is no such attribute, it keeps its own.
 function SecureActionButton_OnClick(self, mouseButton, down)
 	if (down and true or false) ~= M.keyDown then
 		return
 	end
-	local kind = ClickAttribute(self, "type", mouseButton)
+	local token = ClickAttribute(self, "unit", mouseButton)
+	local unit = token and M.units[token] or nil
+	local button = mouseButton
+	if unit then
+		local canAttack = unit.canAttack and true or false
+		local canHelp = not canAttack and (unit.reaction or 4) >= 5
+		if canAttack then
+			button = ClickAttribute(self, "harmbutton", mouseButton) or mouseButton
+		elseif canHelp then
+			button = ClickAttribute(self, "helpbutton", mouseButton) or mouseButton
+		end
+		if button ~= mouseButton then
+			token = ClickAttribute(self, "unit", button)
+			unit = token and M.units[token] or nil
+		end
+	end
+	if token and token ~= "none" and not unit then
+		return -- nobody there
+	end
+	local kind = ClickAttribute(self, "type", button)
 	if kind == "destroytotem" then
-		local slot = ClickAttribute(self, "totem-slot", mouseButton)
+		local slot = ClickAttribute(self, "totem-slot", button)
 		assert(type(slot) == "number", "destroytotem needs a totem-slot")
 		M.destroyed[#M.destroyed + 1] = slot
 		M.totems[slot] = nil
+	elseif kind == "spell" then
+		-- CastSpellByID for a number, CastSpellByName for a name.
+		local spell = ClickAttribute(self, "spell", button)
+		if spell ~= nil then
+			M.casts[#M.casts + 1] = { spell = spell, unit = token, by = tonumber(spell) and "number" or "name" }
+		end
 	end
 end
 
@@ -1527,8 +1839,13 @@ function CreateFrame(kind, name, parent, template)
 	if kind == "AuraButton" and insecure() then
 		error("CreateFrame: AuraButton cannot be created by addons", 2)
 	end
+	-- Several templates may be named at once, with commas between them.
+	local templates = {}
+	for one in (template or ""):gmatch("[^,%s]+") do
+		templates[#templates + 1] = one
+	end
 	if kind == "AuraContainer" then
-		assert(template == "CustomAuraContainerTemplate", "this model has aura containers of the template CustomAuraContainerTemplate only")
+		assert(templates[1] == "CustomAuraContainerTemplate", "this model has aura containers of the template CustomAuraContainerTemplate only")
 	end
 	local frame = setmetatable({
 		widget = kind, name = name, parent = parent, shown = true, anchors = {}, scale = 1,
@@ -1544,13 +1861,20 @@ function CreateFrame(kind, name, parent, template)
 	end
 	M.frames[#M.frames + 1] = frame
 
-	if template then
+	for _, template in ipairs(templates) do
 		assert(template == "CooldownFrameTemplate" or template == "UICheckButtonTemplate" or template == "UIPanelButtonTemplate"
 			or template == "CustomAuraContainerTemplate"
 			or template == "SecureUnitButtonTemplate" or template == "SecureGroupHeaderTemplate"
 			or template == "SecureGroupPetHeaderTemplate"
+			or template == "DisableUntrustedLayoutScriptsTemplate"
 			or template == "SecureActionButtonTemplate" or M.templateScripts[template],
 			"this model has no template '" .. tostring(template) .. "'")
+		-- The game's template for a frame of an addon's that is to be pinned to something that
+		-- runs no layout scripts: it runs none itself (Blizzard_SharedXMLBase/ForbiddenAspectTemplates.xml).
+		if template == "DisableUntrustedLayoutScriptsTemplate" then
+			assert(not M.noLayoutTemplate, "Couldn't find inherited node: DisableUntrustedLayoutScriptsTemplate")
+			frame.layoutScriptsOff = true
+		end
 		for protected in pairs(PROTECTED_TEMPLATES) do
 			if IsTemplate(template, protected) then
 				frame.protected = true
@@ -1778,6 +2102,15 @@ function M.UpdateHeader(header)
 			end
 			button:SetAttribute("unit", unit)
 			button:Show()
+			-- Where the header puts it (SecureGroupHeaders.lua, a single column): the first
+			-- button at the header's own point, each next one against the one before it.
+			local point = header:GetAttribute("point") or "TOP"
+			local opposite = ({ TOP = "BOTTOM", BOTTOM = "TOP", LEFT = "RIGHT", RIGHT = "LEFT" })[point] or "BOTTOM"
+			if index == 1 then
+				button.anchors = { { point, header, point, 0, 0 } }
+			else
+				button.anchors = { { point, header:GetAttribute("child" .. (index - 1)), opposite, header:GetAttribute("xOffset") or 0, header:GetAttribute("yOffset") or 0 } }
+			end
 		end
 		local index = #units + 1
 		while header:GetAttribute("child" .. index) do
@@ -2611,6 +2944,116 @@ function AuraButton:SetTooltipAnchorPoint(point, x, y)
 end
 function AuraButton:SetHideTooltipInCombat(hide) Restricted(self, "SetHideTooltipInCombat") self.tooltipHideInCombat = hide == true end
 
+-- The game's own formatter for an aura's time left (Blizzard_AuraContainerShared.lua): as the
+-- addon's, with the gap before the letter left in ("5 m").
+local DEFAULT_TIME_WORDS
+local function DefaultTimeWords()
+	if not DEFAULT_TIME_WORDS then
+		local units = C_CurveUtil.CreateCurve()
+		units:SetType(Enum.LuaCurveType.Step)
+		units:AddPoint(0, 0)
+		units:AddPoint(91, 1)
+		units:AddPoint(5401, 2)
+		units:AddPoint(129601, 3)
+		local words = C_StringUtil.CreateSecondsFormatter()
+		rawset(words, "abbreviation", Enum.SecondsFormatterAbbreviation.OneLetter)
+		rawset(words, "truncates", true)
+		rawset(words, "roundsUp", true)
+		rawset(words, "maxIntervalCurve", units)
+		DEFAULT_TIME_WORDS = words
+	end
+	return DEFAULT_TIME_WORDS
+end
+
+-- A text the game keeps an aura's time left written on (CustomAuraButtonSharedMixin:SetDurationText).
+-- Without options the game's own formatter writes it. The options are checked against
+-- AuraContainerUtilDocumentation.lua (CustomAuraButtonDurationTextOptions).
+local TIME_OPTIONS = { binding = "table", textFormatter = "table", textFormat = "table", textColor = "table" }
+function AuraButton:SetDurationText(text, options)
+	Restricted(self, "SetDurationText")
+	M.timeTextAsks = (M.timeTextAsks or 0) + 1
+	assert(not M.timeTextRefused, "SetDurationText(): bad object in function call")
+	Own(self, text, "FontString", "SetDurationText")
+	assert(options == nil or type(options) == "table", "SetDurationText: options must be a table or nil")
+	for key, value in pairs(options or {}) do
+		assert(TIME_OPTIONS[key], "SetDurationText: unknown option '" .. tostring(key) .. "'")
+		assert(type(value) == TIME_OPTIONS[key], "SetDurationText: option '" .. key .. "' must be a " .. TIME_OPTIONS[key])
+	end
+	local words = options and options.textFormatter
+	if words ~= nil then
+		assert(not M.timeTextRefusesWords, "SetDurationText: textFormatter is not a NumericFormatter")
+		assert(getmetatable(words) == SECONDS, "SetDurationText: textFormatter must be a numeric formatter")
+	end
+	self.parts.time = { text = text, words = words or DefaultTimeWords(), own = words ~= nil }
+	self.parts.timeSet = (self.parts.timeSet or 0) + 1
+	text.text = ""
+end
+function AuraButton:ClearDurationText() Restricted(self, "ClearDurationText") self.parts.time = nil end
+
+-- Which clicks take the button's aura off (AuraButtonSharedMixin:SetCancelAuraButtons): click
+-- names with commas or spaces between them, or nothing for none. The button is registered for
+-- those clicks and no others.
+local CLICK_NAMES = {}
+for _, mouse in ipairs({ "LeftButton", "RightButton", "MiddleButton", "Button4", "Button5", "Any" }) do
+	CLICK_NAMES[mouse .. "Up"], CLICK_NAMES[mouse .. "Down"] = true, true
+end
+function AuraButton:SetCancelAuraButtons(buttons)
+	Restricted(self, "SetCancelAuraButtons")
+	if buttons == nil then
+		self.cancelClicks, self.clicks = nil, {}
+		return
+	end
+	assert(type(buttons) == "string", "cancelAuraButtons must be a string or nil.")
+	local clicks = {}
+	for click in buttons:gmatch("[^,%s]+") do
+		assert(CLICK_NAMES[click], "RegisterForClicks: unknown click '" .. click .. "'")
+		clicks[#clicks + 1] = click
+	end
+	assert(#clicks > 0, "cancelAuraButtons must contain at least one click token when set.")
+	self.cancelClicks, self.clicks = clicks, clicks
+end
+
+-- The game's own handler for a click on an aura button (AuraButtonPrivateMixin:OnClick_Intrinsic):
+-- a click it was told to take takes the aura off. The game only ever takes off what the player
+-- may cancel: a helpful aura on the player.
+local function AuraButtonClick(self, mouseButton, down)
+	local taken = false
+	for _, click in ipairs(self.cancelClicks or {}) do
+		if click == mouseButton .. (down and "Down" or "Up") then
+			taken = true
+		end
+	end
+	local aura = self.aura
+	if not taken or not aura then
+		return
+	end
+	M.cancelled[#M.cancelled + 1] = { unit = self.unit, id = aura.id, spell = aura.spell }
+	local unit = M.units[self.unit]
+	if self.unit == "player" and aura.helpful and unit then
+		for index, held in ipairs(unit.auras or {}) do
+			if held == aura then
+				table.remove(unit.auras, index)
+				break
+			end
+		end
+		M.Fire("UNIT_AURA", "player")
+	end
+end
+
+-- The time left of the aura on a button, on the text the addon gave the button for it: nothing
+-- for an aura that does not run out, and for no aura.
+local function WriteAuraTime(button)
+	local time, aura = button.parts.time, button.aura
+	if not time then
+		return
+	end
+	if aura and aura.ends then
+		time.text.text = SealIf(M.combat, WriteSeconds(time.words, math.max(0, aura.ends - M.now)))
+	else
+		time.text.text = ""
+	end
+end
+
 -- The game's own code puts an aura on a button, or takes it off.
 local function Apply(button, token, aura)
 	local parts, sealed = button.parts, M.combat
@@ -2625,6 +3068,10 @@ local function Apply(button, token, aura)
 	if parts.cooldown then
 		parts.cooldown.duration = Duration(M.now, aura and aura.length or 0, sealed)
 	end
+	if aura and aura.length and aura.length > 0 and aura.ends == nil then
+		aura.ends = M.now + aura.length -- when this aura runs out: it began when the game first drew it
+	end
+	WriteAuraTime(button)
 	for _, dispel in ipairs(parts.dispel) do
 		local show = aura ~= nil and (dispel.showAlways
 			or (((aura.helpful and dispel.helpful) or (not aura.helpful and dispel.harmful)) and ((aura.kind or 0) ~= 0 or dispel.untyped)))
@@ -2650,6 +3097,13 @@ local function NewButton(container, initializeFrame)
 	button.parts = { dispel = {}, shownAnimations = {} }
 	button.shown = false
 	button.mouse = true
+	-- It takes no click until it is told which (RegisterForClicks with nothing).
+	button.clicks = {}
+	button.scripts.OnClick = AuraButtonClick
+	-- A client whose buttons lack a method: asked for, it is not there.
+	for method in pairs(M.auraButtonLacks) do
+		rawset(button, method, false)
+	end
 	if initializeFrame then
 		-- The addon's own function, run as addon code, before the button is closed to it.
 		local saved = M.secure
@@ -2678,6 +3132,9 @@ local function BySpellAllowed(unit, aura)
 	end
 	return not canHelp
 end
+
+-- The game's names for the kinds of a debuff, by the numbers this model keeps them under.
+local DISPEL_NAMES = { [1] = "Magic", [2] = "Curse", [3] = "Disease", [4] = "Poison" }
 
 local function Matches(aura, filter, candidates, unit)
 	for word in filter:gmatch("[^|%s]+") do
@@ -2708,6 +3165,15 @@ local function Matches(aura, filter, candidates, unit)
 			end
 		elseif candidates.includeSpellIDs then
 			-- Where spells may not be told apart, a list of the ones to show lets nothing through.
+			return false
+		end
+		-- By the kind of a debuff (auraData.dispelName): allowed everywhere, unlike telling
+		-- auras apart by their spell (AuraContainerUtil.DoesAuraPassCandidateFilters).
+		local kind = DISPEL_NAMES[aura.kind or 0]
+		if candidates.excludeDispelTypes and kind and candidates.excludeDispelTypes[kind] then
+			return false
+		end
+		if candidates.includeDispelTypes and not (kind and candidates.includeDispelTypes[kind]) then
 			return false
 		end
 		if candidates.isFromPlayerOrPlayerPet ~= nil and (aura.mine or false) ~= candidates.isFromPlayerOrPlayerPet then
@@ -2946,7 +3412,8 @@ local function Fill(container)
 		return a.registered < b.registered
 	end)
 	local x, y, line, tallest, placed = 0, 0, 0, 0, false
-	local width, height = 1, 1
+	-- With nothing in it a container is nought by nought (AnchorUtil.ApplyFlowLayout, no padding).
+	local width, height = 0, 0
 	for _, group in ipairs(order) do
 		local layout = group.layout
 		local spacing, lineSpacing = layout.elementSpacing or 0, layout.lineSpacing or 0
@@ -2981,7 +3448,8 @@ function M.NewAuraContainer(frame)
 	M.auraContainers[#M.auraContainers + 1] = frame
 end
 
--- The game works a container through on the next screen update, while it is on screen.
+-- The game works a container through on the next screen update, while it is on screen, and
+-- keeps the times it has written on its buttons up to date.
 function M.FillAuraContainers()
 	for _, container in ipairs(M.auraContainers) do
 		local visible = container:IsVisible()
@@ -2989,6 +3457,14 @@ function M.FillAuraContainers()
 			M.Secure(Fill, container)
 		end
 		container.wasVisible = visible
+		for _, group in ipairs(container.groups) do
+			for _, button in ipairs(group.buttons) do
+				WriteAuraTime(button)
+			end
+		end
+		for _, slot in ipairs(container.slots) do
+			WriteAuraTime(slot.button)
+		end
 	end
 end
 

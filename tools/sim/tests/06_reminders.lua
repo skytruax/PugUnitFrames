@@ -76,7 +76,7 @@ test("a mage's missing buffs blink beside the player's plate, each under a slot 
 	assertTrue(armor:IsVisible())
 	assertTrue(intellect.icon:IsDesaturated(), "in gray")
 	assertTrue(intellect.pulse:IsPlaying(), "and blinking")
-	assertFalse(intellect:IsMouseEnabled(), "not in the mouse's way")
+	assertTrue(intellect:IsMouseEnabled(), "it takes the mouse: a click on it is not a click on the world behind it")
 
 	-- Beside the right end of the plate, one under the other.
 	assertAlmostEquals(frame.body:GetRight() + 4, intellect:GetLeft(), 0.01)

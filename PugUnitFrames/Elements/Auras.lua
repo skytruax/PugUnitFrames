@@ -8,9 +8,12 @@ local ADDON, ns = ...
 -- What the game offers in its place is its own aura container: a frame an addon creates and
 -- sets up (which unit, which auras, how many, in what rows), and which the game itself fills
 -- with one button for each aura, in a fight and out of it. The addon makes the parts of a
--- button as the game creates it (an icon, a sweep for the time left, a count of stacks, a rim)
--- and hands them over; the game puts each aura on them. So this file never learns what any
--- aura is, and never asks.
+-- button as the game creates it (an icon, a sweep for the time left and a text for it in
+-- figures, a count of stacks, a rim) and hands them over; the game puts each aura on them. So
+-- this file never learns what any aura is, and never asks.
+--
+-- A right click on one of the player's own buffs takes it off, as on the game's own row of
+-- buff icons: the game's button does that itself once it is told which click to take.
 --
 -- Buffs and debuffs each have a side of the plate (above, below, left, right, or on it), and
 -- every side in use has a container of its own. On a shared side the debuffs come first,
@@ -34,6 +37,10 @@ local SIDE_GAP = 4          -- between the plate and icons beside it
 local STACK_GAP = 3         -- between the plate and icons above or below it (Frame.TakeAbove)
 local LOOK_AFRESH = 1       -- seconds between fresh looks at the auras of a unit the game sends no news of
 local LIGHT_WIDTH = 2       -- pixels of the removable-debuff light along the plate's rim
+local TIME_FROM = 16        -- an icon smaller than this carries no time in figures: they could not be read
+-- How many frame levels under the icons' holder the floor of a side lies (see LayFloor), with
+-- room between for what a right click on a debuff lands on, which lies under the icons too.
+Auras.FLOOR_BELOW = 5
 local PULSE = 0.55          -- seconds for that light to dim, and again to come back
 local PULSE_LOW = 0.35      -- how far it dims
 
@@ -101,6 +108,90 @@ local function AurasSealed()
 end
 
 ---------------------------------------------------------------------------
+-- The time left, in figures
+---------------------------------------------------------------------------
+-- The game writes an aura's time left on a text this addon hands its button ("42s", "5m",
+-- "2h"), as it does under its own buff icons, and keeps it written. The addon never learns the
+-- time. How it is worded is the game's as well: its formatter for a time in seconds, set up
+-- here the way the game sets its own up for auras (one unit with a letter after it, seconds up
+-- to a minute and a half, minutes up to an hour and a half, and so on) and with the gap before
+-- the letter taken out, which an icon has no room for.
+--
+-- None of this has been seen in the game, so each step may fail without taking the icon with
+-- it. Where these words cannot be had, the game's own are used ("5 m"). Where the game's
+-- buttons take no text for the time at all, the sweep writes its own figures in the middle of
+-- the icon, as up to 0.3.22. /pug status says which it came to, and what the game said.
+local clock = { how = nil, why = nil, cancels = nil }
+
+local words -- the formatter: nil until it is first wanted, false where it could not be made
+local function Words()
+	if words == nil then
+		local made, formatter = pcall(function()
+			-- Which unit a time is written in, by how long it is: the game's own steps for auras.
+			local units = C_CurveUtil.CreateCurve()
+			units:SetType(Enum.LuaCurveType.Step)
+			units:AddPoint(0, Enum.SecondsFormatterInterval.Seconds)
+			units:AddPoint(91, Enum.SecondsFormatterInterval.Minutes)
+			units:AddPoint(5401, Enum.SecondsFormatterInterval.Hours)
+			units:AddPoint(129601, Enum.SecondsFormatterInterval.Days)
+			local new = C_StringUtil.CreateSecondsFormatter()
+			new:SetDefaultAbbreviation(Enum.SecondsFormatterAbbreviation.OneLetter)
+			new:SetStripIntervalWhitespace(Enum.SecondsFormatterIntervalWhitespace.Strip)
+			new:SetRounding(Enum.SecondsFormatterRounding.Truncate)
+			new:SetCanRoundUpLastUnit(true)
+			new:SetMinInterval(Enum.SecondsFormatterInterval.Seconds)
+			new:SetMaxIntervalCurve(units)
+			new:SetDesiredUnitCount(1)
+			return new
+		end)
+		words = made and formatter or false
+		if not made then
+			clock.why = tostring(formatter)
+		end
+	end
+	return words or nil
+end
+
+-- Has the game write a button's time on the part made for it, or puts the figures away. Only
+-- while the button is open to this addon. A text once handed over stays the game's to write on:
+-- switched off, it is simply not shown. Returns whether the figures stand on that text now.
+local function SetTime(part, wanted)
+	local button, cooldown = part.button, part.cooldown
+	if not button.SetDurationText then
+		clock.how = "sweep"
+		cooldown:SetHideCountdownNumbers(not wanted)
+		cooldown:SetCountdownFont(Style.TIMER_FONT)
+		part.time:Hide()
+		return false
+	end
+	cooldown:SetHideCountdownNumbers(true)
+	-- (A game that refused the text once is not asked again for every icon.)
+	if wanted and not part.timed and clock.how ~= "none" then
+		local formatter = Words()
+		local taken, problem = false, nil
+		if formatter then
+			taken, problem = pcall(button.SetDurationText, button, part.time, { textFormatter = formatter })
+			if taken then
+				clock.how = "own"
+			else
+				clock.why = tostring(problem)
+			end
+		end
+		if not taken then
+			taken, problem = pcall(button.SetDurationText, button, part.time)
+			clock.how = taken and "game" or "none"
+			if not taken then
+				clock.why = tostring(problem)
+			end
+		end
+		part.timed = taken
+	end
+	local shown = (wanted and part.timed) or false
+	part.time:SetShown(shown)
+	return shown
+end
+
+---------------------------------------------------------------------------
 -- A button's parts
 ---------------------------------------------------------------------------
 -- Sizes and letters the parts of one button from the settings. Only possible while auras are
@@ -121,12 +212,30 @@ local function Dress(frame, part)
 	part.icon:SetPoint("BOTTOMRIGHT", part.button, "BOTTOMRIGHT", -pixel, pixel)
 	part.cooldown:ClearAllPoints()
 	part.cooldown:SetAllPoints(part.icon)
-	-- The time left as a number on the icon, written by the game itself, for those who want it.
-	part.cooldown:SetHideCountdownNumbers(not ns.db.auraTimers)
-	part.cooldown:SetCountdownFont(Style.TIMER_FONT)
-	-- The count of stacks is always outlined: on a bright icon (Inner Fire, a paladin's seal)
-	-- light figures with only a soft shadow cannot be read.
-	Style.SetFont(part.count, size >= 20 and -1 or -3, true)
+	-- The time left in figures, for a frame that wants it and an icon large enough to read it
+	-- on. It stands along the foot of the icon, and the count of stacks moves up to the top
+	-- right corner to make room; without it the count is where it always was, and as large.
+	--
+	-- Both sets of figures are always outlined: on a bright icon (Inner Fire, a paladin's seal)
+	-- light figures with only a soft shadow cannot be read. And where both stand on an icon
+	-- they are a size smaller than a count alone, the time the smaller of the two, so that the
+	-- picture is still seen between them: tried in pictures at the sizes the frames start with.
+	Style.SetFont(part.time, size >= 28 and -2 or size >= 20 and -3 or -4, true)
+	if not part.timed then
+		-- (Once the game writes on it, its color is left alone: the game keeps that for itself.)
+		part.time:SetTextColor(theme.text[1], theme.text[2], theme.text[3])
+	end
+	local timed = SetTime(part, (cfg.auraTime and size >= TIME_FROM) or false)
+	part.time:ClearAllPoints()
+	part.time:SetPoint("BOTTOM", part.button, "BOTTOM", 0, 1)
+	part.count:ClearAllPoints()
+	if timed then
+		Style.SetFont(part.count, size >= 28 and -1 or size >= 20 and -2 or -3, true)
+		part.count:SetPoint("TOPRIGHT", part.button, "TOPRIGHT", 0, -1)
+	else
+		Style.SetFont(part.count, size >= 20 and -1 or -3, true)
+		part.count:SetPoint("BOTTOMRIGHT", part.button, "BOTTOMRIGHT", 0, 1)
+	end
 	part.count:SetTextColor(theme.text[1], theme.text[2], theme.text[3])
 	if part.kind == "buffs" then
 		-- A buff's rim is the theme's dark edge. A debuff's is coloured by the game, by its kind.
@@ -156,15 +265,25 @@ local function MakeButton(frame, there, kind, button, fills)
 	top:SetAllPoints(button)
 	top:SetFrameLevel(cooldown:GetFrameLevel() + 1)
 	local count = top:CreateFontString(nil, "OVERLAY")
-	count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 1)
+	local time = top:CreateFontString(nil, "OVERLAY")
 
-	local part = { button = button, edge = edge, icon = icon, cooldown = cooldown, count = count, kind = kind, side = there.side, fills = fills }
+	local part = { button = button, edge = edge, icon = icon, cooldown = cooldown, count = count, time = time, kind = kind, side = there.side, fills = fills }
 	there.parts[#there.parts + 1] = part
 	Dress(frame, part)
 
 	button:SetIcon(icon)
 	button:SetDurationCooldown(cooldown)
 	button:SetApplicationCount(count)
+	-- A right click takes one of the player's own buffs off, as on the game's own row of buff
+	-- icons. The game's button does it itself, in a fight too, once it is told which click to
+	-- take: it is the game that knows which buff it holds. (Icons on the plate take no mouse.)
+	if kind == "buffs" and frame.kind == "player" then
+		clock.cancels = button.SetCancelAuraButtons and true or false
+		if clock.cancels then
+			button:SetCancelAuraButtons("RightButtonUp")
+			part.cancels = true
+		end
+	end
 	if kind == "debuffs" then
 		button:AddDispelTypeTexture(edge, {
 			style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
@@ -264,36 +383,68 @@ local function PastReminders(frame, side)
 	return frame.reminderSide == side and frame.reminderRoom or 0
 end
 
--- Where each side's container hangs on the plate, and which way its rows run from there: the
--- corner the rows start from, then right or left, then down or up. Returns the gap between icons.
-local function Hang(frame, there, cfg)
-	local container, body, pixel = there.container, frame.body, frame.pixel
+-- Where a side's rows hang on the plate, and which way they run from there: the corner the rows
+-- start from (`corner`), then right or left (`across`), then down or up (`along`); the point of
+-- the container that is pinned, the point of the plate it is pinned to and how far from it; the
+-- gap between icons, and how long a row may get. The icons on the plate itself are pinned to
+-- the health bar, every other side to the plate.
+local function Place(frame, side, cfg)
+	local pixel = frame.pixel
 	local flow = AnchorUtil.FlowDirection
-	local corner, across, along = "TOPLEFT", flow.Right, flow.Down
-	container:ClearAllPoints()
-	if there.side == "above" then
-		corner, along = "BOTTOMLEFT", flow.Up
-		container:SetPoint("BOTTOMLEFT", body, "TOPLEFT", 0, frame.auraAbove)
-	elseif there.side == "below" then
-		container:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -frame.auraBelow)
-	elseif there.side == "right" then
-		container:SetPoint("TOPLEFT", body, "TOPRIGHT", SIDE_GAP + PastReminders(frame, "right"), 0)
-	elseif there.side == "left" then
-		corner, across = "TOPRIGHT", flow.Left
-		container:SetPoint("TOPRIGHT", body, "TOPLEFT", -SIDE_GAP - PastReminders(frame, "left"), 0)
+	local place = { side = side, corner = "TOPLEFT", across = flow.Right, along = flow.Down, onHealth = false }
+	if side == "above" then
+		place.corner, place.along = "BOTTOMLEFT", flow.Up
+		place.point, place.to, place.x, place.y = "BOTTOMLEFT", "TOPLEFT", 0, frame.auraAbove
+	elseif side == "below" then
+		place.point, place.to, place.x, place.y = "TOPLEFT", "BOTTOMLEFT", 0, -frame.auraBelow
+	elseif side == "right" then
+		place.point, place.to, place.x, place.y = "TOPLEFT", "TOPRIGHT", SIDE_GAP + PastReminders(frame, "right"), 0
+	elseif side == "left" then
+		place.corner, place.across = "TOPRIGHT", flow.Left
+		place.point, place.to, place.x, place.y = "TOPRIGHT", "TOPLEFT", -SIDE_GAP - PastReminders(frame, "left"), 0
 	else -- inside: from the bottom right corner of the health bar, towards the left
-		corner, across, along = "BOTTOMRIGHT", flow.Left, flow.Up
-		container:SetPoint("BOTTOMRIGHT", frame.health, "BOTTOMRIGHT", -pixel, pixel)
+		place.corner, place.across, place.along, place.onHealth = "BOTTOMRIGHT", flow.Left, flow.Up, true
+		place.point, place.to, place.x, place.y = "BOTTOMRIGHT", "BOTTOMRIGHT", -pixel, pixel
 	end
-	container:SetFlowLayoutAxis(AnchorUtil.FlowLayoutAxis.Horizontal)
-	container:SetFlowLayoutAnchorPoint(corner)
-	container:SetFlowLayoutGrowthDirection(across, along)
+	place.gap = side == "inside" and pixel or GAP
 	-- A row holds as many icons as the settings say and no more: the game starts a new row when
 	-- the next icon would make the row longer than this.
-	local gap = there.side == "inside" and pixel or GAP
-	container:SetFlowLayoutMaximumLineSize(cfg.auraPerRow * (cfg.auraSize + gap) - gap + 0.5)
-	return gap
+	place.line = cfg.auraPerRow * (cfg.auraSize + place.gap) - place.gap + 0.5
+	return place
 end
+
+-- Has a container's rows run as a place says.
+local function Flow(container, place)
+	container:SetFlowLayoutAxis(AnchorUtil.FlowLayoutAxis.Horizontal)
+	container:SetFlowLayoutAnchorPoint(place.corner)
+	container:SetFlowLayoutGrowthDirection(place.across, place.along)
+	container:SetFlowLayoutMaximumLineSize(place.line)
+end
+
+-- Hangs a side's container on the plate. Returns the gap between icons.
+local function Hang(frame, there, cfg)
+	local container = there.container
+	local place = Place(frame, there.side, cfg)
+	container:ClearAllPoints()
+	container:SetPoint(place.point, place.onHealth and frame.health or frame.body, place.to, place.x, place.y)
+	Flow(container, place)
+	return place.gap
+end
+
+-- For Cures.lua: where the rows of debuff icons stand beside the plate and what is in them, or
+-- nil for a frame that has none there (no debuffs, or on the plate itself, where an icon takes
+-- no mouse). `Flow` has another container's rows run the same way.
+function Auras.DebuffRows(frame, cfg)
+	local count = math.floor(cfg.debuffs)
+	if count <= 0 or cfg.debuffSide == "inside" then
+		return nil
+	end
+	local place = Place(frame, cfg.debuffSide, cfg)
+	place.count, place.size = count, cfg.auraSize
+	place.filter = FILTER.debuffs .. (cfg[MINE.debuffs] and "|PLAYER" or "")
+	return place
+end
+Auras.Flow = Flow
 
 local function MakeSide(frame, side)
 	local auras = frame.auras
@@ -301,6 +452,27 @@ local function MakeSide(frame, side)
 	local there = { container = container, side = side, groups = {}, parts = {} }
 	auras.sides[side] = there
 	return there
+end
+
+-- The game passes every click on one of its aura buttons on to whatever lies under it, and
+-- beside the plate that is the world. Where a click on an icon does something (a right click on
+-- one of the player's own buffs), a floor lies under that side's icons and takes the click, so
+-- that it is not a click on whatever stands behind them as well. The floor is pinned to the
+-- container and so is as large as its icons, in a fight too: the game lets a frame be pinned
+-- there that runs no layout scripts, and has a template to make one.
+local function LayFloor(frame, there, wanted)
+	local needed = (wanted ~= nil and frame.kind == "player" and (wanted.buffs or 0) > 0 and there.side ~= "inside") or false
+	if needed and not there.floor then
+		local floor = CreateFrame("Frame", nil, frame.auras.holder, "DisableUntrustedLayoutScriptsTemplate")
+		floor:SetAllPoints(there.container)
+		-- Under the icons, and under what a right click on a debuff lands on (Cures.lua).
+		floor:SetFrameLevel(math.max(0, frame.auras.holder:GetFrameLevel() - Auras.FLOOR_BELOW))
+		floor:EnableMouse(true)
+		there.floor = floor
+	end
+	if there.floor then
+		there.floor:SetShown(needed)
+	end
 end
 
 -- Sets one side's container up from the settings: `wanted` is what Sides() says of this side,
@@ -400,6 +572,7 @@ function Auras.Layout(frame, cfg, on)
 		end
 		if there then
 			ns.Try(SetUpSide, frame, there, cfg, sides[side])
+			ns.Try(LayFloor, frame, there, sides[side])
 		end
 	end
 	ns.Try(SetUpLamp, frame, cfg)
@@ -439,6 +612,28 @@ function Auras.Update(frame, unit, event)
 		auras.lamp.host:SetUnit(unit)
 		auras.lamp.host:UpdateAllAuras()
 	end
+end
+
+-- For /pug status: how the time left came to be written on the icons, and whether a right
+-- click takes one of the player's buffs off. Both rest on parts of the game nobody has seen at
+-- work from here: the line says what this game made of them.
+function Auras.Status()
+	local ways = {
+		own = L["the time left is written by the game, in short words"],
+		game = L["the time left is written by the game, in its own words"],
+		sweep = L["the time left is written by the sweep: this game's icons take no text for it"],
+		none = L["the time left is not written: the game refused the text"],
+	}
+	local said = { ways[clock.how] or L["no icon with a time has been made yet"] }
+	if clock.cancels == true then
+		said[#said + 1] = L["a right click takes one of your buffs off"]
+	elseif clock.cancels == false then
+		said[#said + 1] = L["this game's icons cannot take a buff off"]
+	end
+	if clock.why then
+		said[#said + 1] = L["the game said:"] .. " " .. clock.why
+	end
+	return table.concat(said, "; ")
 end
 
 ---------------------------------------------------------------------------
@@ -567,6 +762,9 @@ local function MakeSpot(frame, key, spells)
 	local spot = CreateFrame("Frame", nil, reminders.under)
 	spot:Hide()
 	spot.key = key
+	-- The game's button over it takes a right click (it is one of the player's buffs) and passes
+	-- every click on: the place itself takes the mouse, or that would be a click on the world.
+	spot:EnableMouse(true)
 	spot.edge = spot:CreateTexture(nil, "BACKGROUND")
 	spot.edge:SetAllPoints(spot)
 	spot.edge:SetColorTexture(1, 1, 1, 1)

@@ -588,6 +588,7 @@ local function Status()
 		built and (ns.db.locked and L["locked"] or L["unlocked"]) or L["not built yet (waiting for the fight to end)"]))
 	ns.Print(L["Sealed values"] .. ": " .. DescribeSealing() .. ".")
 	ns.Print(L["Font"] .. ": " .. ns.Style.FontStatus() .. ".")
+	ns.Print(L["Icons"] .. ": " .. ns.Elements.Auras.Status() .. ".")
 	ns.Print(L["Buff reminders"] .. ": " .. ns.Elements.Reminders.Status() .. ".")
 	ns.Print(L["Time on the cast bar"] .. ": " .. ns.Elements.CastBar.Status() .. ".")
 	ns.Print(L["Party pets"] .. ": " .. ns.Group.PetStatus() .. ".")
@@ -602,6 +603,18 @@ local function Status()
 	local looked, mark = ns.Try(ns.Elements.Marks.Status)
 	if looked then
 		ns.Print(L["Raid mark"] .. ": " .. mark .. ".")
+	end
+	-- What a right click on a debuff is set up to cast, said apart as well. (That part is a
+	-- file of its own, new in 0.3.23, and the game only learns of a new file when it is started:
+	-- after an update in the middle of a session it is not there until then.)
+	local Cures = ns.Elements.Cures
+	if not Cures then
+		ns.Print(L["Right click on a debuff"] .. ": " .. L["not loaded: close the game completely and start it again"] .. ".")
+	else
+		local armed, cures = ns.Try(Cures.Status)
+		if armed then
+			ns.Print(L["Right click on a debuff"] .. ": " .. cures .. ".")
+		end
 	end
 	-- The totem slots, said apart: a failure in the asking is reported and the rest still printed.
 	local asked, totems = ns.Try(ns.Elements.Totems.Status)

@@ -48,13 +48,12 @@ Defaults.GENERAL_SPEC = {
 	smooth = Bool(),       -- bars glide to a new value instead of jumping
 	farAlpha = Number(0.2, 0.9, 0.05), -- how see-through a group member out of range becomes
 	alpha = Number(0.2, 1, 0.05),      -- how solid every frame is drawn
-	auraTimers = Bool(),   -- the time left on buff and debuff icons as a number, not only as a sweep
 	locked = Bool(),
 	tooltips = Choice("always", "calm", "never"), -- the game's unit tooltip when the mouse is over a frame; calm = out of combat
 	hideAll = Bool(),      -- the game's own frames stay hidden also where ours for them is switched off
 }
 Defaults.GENERAL_ORDER = {
-	"theme", "texture", "font", "fontSize", "outline", "shadows", "smooth", "alpha", "farAlpha", "auraTimers", "tooltips",
+	"theme", "texture", "font", "fontSize", "outline", "shadows", "smooth", "alpha", "farAlpha", "tooltips",
 }
 
 Defaults.GENERAL = {
@@ -67,7 +66,6 @@ Defaults.GENERAL = {
 	smooth = true,
 	farAlpha = 0.45,
 	alpha = 1,
-	auraTimers = false,
 	locked = true,
 	tooltips = "always",
 	hideAll = false,
@@ -110,6 +108,8 @@ Defaults.UNIT_SPEC = {
 	debuffSide = Choice("below", "above", "right", "left", "inside"), -- and the debuff icons
 	myBuffs = Bool(),                 -- of the buffs, only the ones the player cast
 	myDebuffs = Bool(),               -- of the debuffs, only the ones the player put there
+	auraTime = Bool(),                -- the time left on an icon in figures, besides the sweep (one switch for every frame up to 0.3.22)
+	cure = Bool(),                    -- a right click on a debuff casts the player's own spell that removes it, on whoever has it
 	reminders = Bool(),               -- the player's frame: the class's own buffs beside it, gray and blinking while one is missing
 	reminderSide = Choice("right", "left"), -- and the end of the plate they stand at
 	castbar = Bool(),
@@ -170,7 +170,7 @@ Defaults.UNIT_SECTIONS = {
 		"marks", "combat", "restIcon", "leader", "role", "pvp", "elite", "portraitDragon", "quest", "happiness", "threat", "range", "highlight", "dispel",
 	} },
 	{ key = "icons", keys = {
-		"buffs", "buffSide", "myBuffs", "debuffs", "debuffSide", "myDebuffs", "auraSize", "auraPerRow", "reminders", "reminderSide",
+		"buffs", "buffSide", "myBuffs", "debuffs", "debuffSide", "myDebuffs", "cure", "auraSize", "auraPerRow", "auraTime", "reminders", "reminderSide",
 	} },
 }
 
@@ -196,7 +196,7 @@ Defaults.UNITS = {
 	player = {
 		enabled = true, x = -290, y = -210, width = 232, height = 46, scale = 1.15, powerHeight = 12,
 		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "left",
-		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above", reminders = true, reminderSide = "right",
+		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above", auraTime = true, cure = true, reminders = true, reminderSide = "right",
 		castbar = true, castHeight = 20, castLocked = false, castTime = "both", threat = true, heals = true, marks = true, combat = true, totems = true, totemSide = "below",
 		restIcon = "moon", leader = false, role = false, pvp = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, calm = 1, hideInGroup = false,
@@ -207,7 +207,7 @@ Defaults.UNITS = {
 	target = {
 		enabled = true, x = 290, y = -210, width = 232, height = 46, scale = 1.15, powerHeight = 12,
 		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "right",
-		buffs = 6, debuffs = 18, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above",
+		buffs = 6, debuffs = 18, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above", auraTime = true, cure = true,
 		castbar = true, castHeight = 20, castLocked = true, castTime = "both", marks = true, combat = false, points = true,
 		leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true, range = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
@@ -215,14 +215,14 @@ Defaults.UNITS = {
 	targettarget = {
 		enabled = true, x = 504, y = -219, width = 140, height = 28, scale = 1, powerHeight = 4,
 		color = "class", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
-		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below",
+		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below", auraTime = true, cure = true,
 		marks = true, combat = true, leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	focus = {
 		enabled = true, x = -250, y = -125, width = 200, height = 40, scale = 1.3, powerHeight = 6,
 		color = "class", healthText = "percent", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "left",
-		buffs = 0, debuffs = 6, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "above",
+		buffs = 0, debuffs = 6, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "above", auraTime = true, cure = true,
 		castbar = true, castHeight = 12, castLocked = true, castTime = "both", marks = true, combat = true,
 		leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true, range = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
@@ -233,21 +233,21 @@ Defaults.UNITS = {
 	focustarget = {
 		enabled = true, x = -460, y = -137, width = 140, height = 28, scale = 1, powerHeight = 4,
 		color = "class", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
-		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below",
+		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below", auraTime = true, cure = true,
 		marks = true, combat = true, leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	pet = {
 		enabled = true, x = -496, y = -219, width = 124, height = 28, scale = 1, powerHeight = 4,
 		color = "reaction", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
-		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below",
+		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below", auraTime = true, cure = true,
 		castbar = false, castHeight = 10, castLocked = false, castTime = "left", threat = true, heals = true, marks = false, combat = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, calm = 1, happiness = true,
 	},
 	party = {
 		enabled = true, x = -671, y = 330, width = 200, height = 40, scale = 1.2, powerHeight = 6,
 		color = "class", healthText = "value", powerText = "none", name = true, surname = true, level = true, levelBadge = false, portrait = "left",
-		buffs = 8, debuffs = 4, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "right",
+		buffs = 8, debuffs = 4, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "right", auraTime = true, cure = true,
 		castbar = true, castHeight = 13, castLocked = false, castTime = "left", threat = true, range = true, heals = true, marks = true, combat = true, dispel = true,
 		leader = false, role = false, pvp = false,
 		growth = "down", spacing = 12, showPlayer = false, ownPlace = "first", showSolo = false, roleColor = false,
@@ -260,7 +260,7 @@ Defaults.UNITS = {
 	partypet = {
 		enabled = true, x = -311, y = 330, width = 124, height = 28, scale = 1, powerHeight = 4,
 		color = "reaction", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
-		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below",
+		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below", auraTime = true, cure = true,
 		threat = true, range = true, heals = true, marks = false, combat = false,
 		growth = "down", spacing = 6,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, highlight = true,
@@ -268,7 +268,7 @@ Defaults.UNITS = {
 	raid = {
 		enabled = false, x = -640, y = 250, width = 82, height = 40, scale = 1, powerHeight = 3,
 		color = "class", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
-		buffs = 0, debuffs = 2, myDebuffs = false, auraSize = 15, auraPerRow = 2, buffSide = "inside", debuffSide = "inside",
+		buffs = 0, debuffs = 2, myDebuffs = false, auraSize = 15, auraPerRow = 2, buffSide = "inside", debuffSide = "inside", auraTime = true, cure = true,
 		threat = true, range = true, heals = true, marks = true, combat = false, dispel = true,
 		leader = false, role = false, pvp = false,
 		growth = "down", spacing = 4, perColumn = 5, columnGrowth = "right", columnSpacing = 6,

@@ -138,3 +138,13 @@ do
 		end
 	end
 end
+
+-- Taking a buff off: the game's own aura button calls this at a click it was told to take (a
+-- right click on one of the player's buffs). The simulator has no such function; its way of
+-- taking a buff off is by the spell.
+Shim(C_UnitAuras, "CancelAuraByInstanceID", function(unit, auraInstanceID)
+	local aura = C_UnitAuras.GetAuraDataByAuraInstanceID(unit, auraInstanceID)
+	if unit == "player" and aura and aura.isHelpful and aura.spellId then
+		A_Admin.RemoveBuff(aura.spellId)
+	end
+end)

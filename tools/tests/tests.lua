@@ -1285,9 +1285,10 @@ Test("a setting that changes the icons in a fight is taken up by the buttons whe
 	local frame, cfg = PugUnitFrames_target, ns.db.units.target
 	local icons = ShownIcons(frame)
 	Equal(22, icons[1].button:GetWidth())
+	True(icons[1].time:IsShown(), "its time left in figures")
 	M.SetCombat(true)
 	cfg.auraSize = 30
-	ns.db.auraTimers = true
+	cfg.auraTime = false
 	ns.Refresh()
 	Equal(0, #M.blocked, "a finished button is closed to the addon in a fight, and it is left alone")
 	Equal(0, #ns.GetProblems(), "so nothing goes wrong")
@@ -1295,7 +1296,7 @@ Test("a setting that changes the icons in a fight is taken up by the buttons whe
 	Equal(5, #ShownIcons(frame), "and its aura")
 	M.SetCombat(false)
 	Equal(30, icons[1].button:GetWidth(), "and takes the new one when the fight is over")
-	False(icons[1].cooldown.hideNumbers)
+	False(icons[1].time:IsShown(), "figures and all")
 	Equal(0, #ns.GetProblems())
 end)
 
@@ -3800,14 +3801,16 @@ Test("stack counts are outlined, time left can be a number, and buffs can be the
 	Equal(6, #icons)
 	Equal("OUTLINE", icons[1].count.font[3], "readable on a bright icon, whatever the text setting")
 	Equal("", PugUnitFrames_target.texts.name.font[3], "the rest of the lettering keeps its soft shadow")
-	True(icons[1].cooldown.hideNumbers, "the sweep alone, unless asked")
-	Equal("NumberFontNormalSmall", icons[1].cooldown.countdownFont)
+	True(icons[1].time:IsShown(), "the time left is a number on the icon")
+	Equal("OUTLINE", icons[1].time.font[3], "outlined as the count is")
+	True(icons[1].cooldown.hideNumbers, "and the sweep writes none of its own under it")
 
-	ns.db.auraTimers = true
+	ns.db.units.target.auraTime = false
 	ns.db.units.target.myBuffs = true
 	ns.Refresh()
 	icons = ShownIcons(PugUnitFrames_target)
-	False(icons[1].cooldown.hideNumbers, "the game writes the time left on the icon")
+	False(icons[1].time:IsShown(), "the sweep alone, for a frame that is set so")
+	True(icons[1].cooldown.hideNumbers)
 	Equal(4, #icons, "three debuffs, and of three buffs the one that is the player's")
 	Equal(123, icons[4].icon.texture)
 	Equal(0, #ns.GetProblems())
@@ -4854,7 +4857,8 @@ Test("a class buff that is missing blinks beside the player's frame, and the gam
 	True(intellect.pulse:IsPlaying(), "and blinking")
 	Equal("BOUNCE", intellect.pulse.looping, "there and back, for as long as it is up")
 	Equal(135844, armor.icon.texture, "of the armors the mage knows, the one that comes first")
-	False(intellect.mouse, "a reminder is not in the mouse's way")
+	True(intellect.mouse, "a reminder takes the mouse: a click on it is not a click on the world behind it")
+	Equal(nil, intellect.scripts.OnEnter, "but says nothing of its own under it: the tooltip is the game's, of the buff")
 
 	-- Beside the right end of the plate, one under the other, a plate high together.
 	local holder = frame.reminders.holder
@@ -5000,7 +5004,11 @@ end)
 
 Test("a player whose settings have the reminders off from the start gets none made", function()
 	Mage()
-	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { player = { reminders = false } } } } }
+	-- (The right click on a debuff asks which spells the player knows as well: off here, for
+	-- every frame that starts with debuff icons beside it.)
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = {
+		player = { reminders = false }, target = { cure = false }, focus = { cure = false }, party = { cure = false },
+	} } } }
 	local ns = Login()
 	Equal(nil, PugUnitFrames_player.reminders)
 	Equal(0, M.spellAsks, "and the game is asked nothing")
@@ -8591,5 +8599,1087 @@ Test("the raid mark's line of /pug status is in the game's language", function()
 	Target(nil)
 	K.Status()
 	True(Printed("Schlachtzugssymbol: kein Ziel; Markierungen an: player, targettarget, focus, focustarget, party."))
+	Equal(0, #ns.GetProblems())
+end)
+
+---------------------------------------------------------------------------
+-- The time left on an icon in figures, and a right click on a buff of one's own
+---------------------------------------------------------------------------
+-- What this section sets up. (One table: the file has room for few names of its own.)
+local I = {}
+
+-- Logs in with the settings the scenarios are written against, and these on top: [kind] = { ... }.
+function I.Login(units, class)
+	local profile = CopyTable(BENCH)
+	for kind, values in pairs(units or {}) do
+		profile.units[kind] = profile.units[kind] or {}
+		for key, value in pairs(values) do
+			profile.units[kind][key] = value
+		end
+	end
+	PugUnitFramesDB = { schema = 3, profiles = { Default = profile } }
+	return Login(class)
+end
+
+-- Gives a unit these auras, as the game announces them.
+function I.Auras(token, auras)
+	M.units[token].auras = auras
+	M.Fire("UNIT_AURA", token)
+	M.Advance(0)
+end
+
+-- /pug status, and only what it prints this time.
+function I.Status()
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+end
+
+-- The middle of a frame, to click there later.
+function I.Middle(frame)
+	local left, bottom, width, height = M.Rect(frame)
+	return left + width / 2, bottom + height / 2
+end
+
+Test("the game writes each icon's time left in figures along its foot, and the count of stacks moves to the top right corner", function()
+	local ns = Login()
+	Target(WithAuras(HOGGER, {
+		{ id = 11, icon = 111, helpful = false, kind = 1, stacks = 0, length = 12 },
+		{ id = 12, icon = 112, helpful = false, kind = 4, stacks = 3, length = 1800 },
+		{ id = 13, icon = 113, helpful = false, kind = 0, length = 0 },
+		{ id = 21, icon = 121, helpful = true, stacks = 5, length = 7200 },
+	}))
+	local icons = ShownIcons(PugUnitFrames_target)
+	Equal(4, #icons)
+	Equal("12s", icons[1].time.text, "seconds, with no gap before the letter")
+	Equal("30m", icons[2].time.text, "minutes for half an hour")
+	Equal("", icons[3].time.text, "nothing for an aura that does not run out")
+	Equal("2h", icons[4].time.text, "hours")
+	for index = 1, 4 do
+		True(icons[index].time:IsShown(), "icon " .. index)
+	end
+
+	-- Where the two sets of figures stand, and how they are lettered.
+	Equal("BOTTOM", icons[2].time.anchors[1][1], "the time along the foot of the icon")
+	Equal(icons[2].button, icons[2].time.anchors[1][2])
+	Equal("TOPRIGHT", icons[2].count.anchors[1][1], "the stacks in the top right corner, out of its way")
+	Equal("3", icons[2].count.text)
+	Equal("OUTLINE", icons[2].time.font[3], "outlined, to be read on any icon")
+	True(icons[2].time.font[2] < icons[2].count.font[2], "a little smaller than the count")
+	True(icons[2].cooldown.hideNumbers, "the sweep writes no figures of its own under them")
+	True(icons[1].button.parts.time.own, "in this addon's short words")
+
+	-- The game keeps them written.
+	M.Advance(5)
+	Equal("7s", icons[1].time.text)
+	M.Advance(1700)
+	Equal("2m", icons[2].time.text, "95 seconds left: over a minute and a half is minutes")
+	M.Advance(10)
+	Equal("85s", icons[2].time.text, "under it, seconds")
+
+	-- In a fight what the game writes is sealed, and the addon touches nothing.
+	M.SetCombat(true)
+	M.Advance(1)
+	Sealed(icons[2].time.text, "the time left of a fight's auras")
+	Equal("84s", Value(icons[2].time.text))
+	Equal(0, #M.blocked)
+	M.SetCombat(false)
+
+	I.Status()
+	True(Printed("Icons: the time left is written by the game, in short words."), "said in /pug status")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a frame may go without the figures, an icon too small to read them on has none, and each frame has its own switch", function()
+	local ns = Login()
+	Target(WithAuras(HOGGER, AURAS))
+	local cfg = ns.db.units.target
+	local icons = ShownIcons(PugUnitFrames_target)
+	True(icons[2].time:IsShown())
+	Equal("TOPRIGHT", icons[2].count.anchors[1][1])
+
+	cfg.auraTime = false
+	ns.Refresh()
+	False(icons[2].time:IsShown(), "switched off for this frame")
+	Equal("BOTTOMRIGHT", icons[2].count.anchors[1][1], "and the count is back in the corner it always had")
+
+	cfg.auraTime, cfg.auraSize = true, 15
+	ns.Refresh()
+	False(icons[2].time:IsShown(), "an icon of fifteen is too small for figures")
+	Equal("BOTTOMRIGHT", icons[2].count.anchors[1][1])
+	cfg.auraSize = 16
+	ns.Refresh()
+	True(icons[2].time:IsShown(), "sixteen will do")
+	Equal(1, icons[2].button.parts.timeSet, "the game is handed the text once, however often it is shown and put away")
+
+	-- The switch: on every frame's Icons page, and no longer one for all of them.
+	Equal(nil, ns.db.auraTimers, "the one switch for every frame is gone")
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	for _, kind in ipairs(ns.Defaults.KINDS) do
+		page.tabs[kind]:Click()
+		page.sections.icons:Click()
+		local box = page.controls.auraTime
+		True(box:IsShown(), kind .. " has the switch")
+		Equal("Time left as a number on icons", box.Text:GetText())
+		True(box:GetChecked(), kind .. " starts with it on")
+	end
+	page.tabs.target:Click()
+	page.sections.icons:Click()
+	page.controls.auraTime:SetChecked(false)
+	page.controls.auraTime:Click()
+	False(cfg.auraTime)
+	False(icons[2].time:IsShown(), "unticked: gone at once")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("settings from before each frame had its own switch for the figures have them on every frame", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { auraTimers = false, units = { target = { buffs = 6 } } } } }
+	local ns = Login()
+	Equal(nil, ns.db.auraTimers, "the old switch is not kept")
+	for _, kind in ipairs(ns.Defaults.KINDS) do
+		True(ns.db.units[kind].auraTime, kind .. ": the time left in figures")
+		True(ns.db.units[kind].cure, kind .. ": and the right click on a debuff")
+	end
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("where the game's formatter lacks what the addon sets up, the time is in the game's own words", function()
+	M.noTimeWords = true
+	local ns = Login()
+	Target(WithAuras(HOGGER, AURAS))
+	local icons = ShownIcons(PugUnitFrames_target)
+	Equal("12 s", icons[1].time.text, "as the game writes it, with its gap")
+	True(icons[1].time:IsShown())
+	False(icons[1].button.parts.time.own)
+	I.Status()
+	True(Printed("Icons: the time left is written by the game, in its own words; the game said: "), "and /pug status says why")
+	True(Printed("SetRounding"), "with the game's word on it")
+	Equal(0, #ns.GetProblems(), "a nicety that could not be had is not an error")
+end)
+
+Test("where the game's icons do not take the addon's formatter, the time is in the game's own words", function()
+	M.timeTextRefusesWords = true
+	local ns = Login()
+	Target(WithAuras(HOGGER, AURAS))
+	local icons = ShownIcons(PugUnitFrames_target)
+	Equal("12 s", icons[1].time.text)
+	Equal("TOPRIGHT", icons[2].count.anchors[1][1], "and the count makes room for it all the same")
+	I.Status()
+	True(Printed("Icons: the time left is written by the game, in its own words; the game said: "))
+	True(Printed("textFormatter is not a NumericFormatter"))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("where the game refuses a text for the time altogether, the icons stand as they did without it", function()
+	M.timeTextRefused = true
+	local ns = Login()
+	Target(WithAuras(HOGGER, AURAS))
+	local icons = ShownIcons(PugUnitFrames_target)
+	Equal(5, #icons, "every icon is there")
+	Equal(111, icons[1].icon.texture)
+	Equal("3", icons[2].count.text)
+	Equal("BOTTOMRIGHT", icons[2].count.anchors[1][1], "the count where it always was")
+	False(icons[1].time:IsShown())
+	Equal(nil, icons[1].button.parts.time)
+	True(icons[1].cooldown.hideNumbers, "and the sweep, as it was")
+	I.Status()
+	True(Printed("Icons: the time left is not written: the game refused the text; the game said: "))
+	True(Printed("SetDurationText(): bad object in function call"))
+	Equal(2, M.timeTextAsks, "asked once with the addon's words and once with none, and not again for every icon")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("of two things the game refused about the time, /pug status has the later one", function()
+	M.noTimeWords, M.timeTextRefused = true, true
+	local ns = Login()
+	Target(WithAuras(HOGGER, AURAS))
+	False(ShownIcons(PugUnitFrames_target)[1].time:IsShown())
+	I.Status()
+	True(Printed("Icons: the time left is not written: the game refused the text; the game said: "))
+	True(Printed("SetDurationText(): bad object in function call"), "the text refused, which is what is missing")
+	False(Printed("SetRounding"), "not the words that could not be made before it")
+	Equal(1, M.timeTextAsks, "and it was asked the once")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("on a game whose icons take no text for the time, the sweep writes its figures in the middle as before", function()
+	M.auraButtonLacks.SetDurationText = true
+	local ns = Login()
+	Target(WithAuras(HOGGER, AURAS))
+	local cfg = ns.db.units.target
+	local icons = ShownIcons(PugUnitFrames_target)
+	False(icons[1].cooldown.hideNumbers, "the game writes the time left on the sweep")
+	Equal("NumberFontNormalSmall", icons[1].cooldown.countdownFont)
+	False(icons[1].time:IsShown())
+	Equal("BOTTOMRIGHT", icons[2].count.anchors[1][1], "the count stays in its corner: the figures are in the middle")
+	cfg.auraTime = false
+	ns.Refresh()
+	True(icons[1].cooldown.hideNumbers, "and none for a frame that is set so")
+	I.Status()
+	True(Printed("Icons: the time left is written by the sweep: this game's icons take no text for it."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a right click on one of the player's own buffs takes it off, in a fight too, and is not a click on the world behind it", function()
+	local ns = I.Login({ player = { buffs = 8, debuffs = 4 } })
+	local frame = PugUnitFrames_player
+	I.Auras("player", {
+		{ id = 1, icon = 101, helpful = true, length = 1800, mine = true },
+		{ id = 2, icon = 102, helpful = true, length = 0 },
+		{ id = 3, icon = 103, helpful = false, kind = 0, length = 30 },
+	})
+	local icons = ShownIcons(frame)
+	Equal(3, #icons, "a debuff, then the two buffs")
+	True(icons[2].cancels and icons[3].cancels, "the buffs are told which click to take")
+	Equal(nil, icons[1].cancels, "the debuff is not")
+
+	M.ClickOn(icons[2].button, "LeftButton")
+	Equal(0, #M.cancelled, "a left click takes nothing off")
+	Equal(0, #M.worldClicks, "and stays on the icons")
+
+	M.ClickOn(icons[2].button, "RightButton")
+	Equal(1, #M.cancelled)
+	Equal(1, M.cancelled[1].id, "the buff under the mouse")
+	Equal(2, #ShownIcons(frame), "and it is gone")
+	Equal(0, #M.worldClicks, "the floor under the icons kept the click from the world")
+
+	M.SetCombat(true)
+	icons = ShownIcons(frame)
+	M.ClickOn(icons[2].button, "RightButton")
+	Equal(2, #M.cancelled, "in a fight as out of one: the game does it itself")
+	Equal(2, M.cancelled[2].id)
+	Equal(0, #M.blocked)
+	Equal(0, #M.worldClicks)
+	M.SetCombat(false)
+
+	icons = ShownIcons(frame)
+	Equal(1, #icons)
+	local x, y = I.Middle(icons[1].button)
+	M.ClickOn(icons[1].button, "RightButton")
+	Equal(2, #M.cancelled, "a debuff is not the player's to take off")
+	Equal(0, #M.worldClicks)
+
+	-- With no icon left there is nothing in the way where they stood.
+	I.Auras("player", {})
+	M.ClickAt(x, y, "RightButton")
+	Equal(1, #M.worldClicks, "a click there is a click on the world again")
+
+	I.Status()
+	True(Printed("Icons: the time left is written by the game, in short words; a right click takes one of your buffs off."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("only the player's own buffs are taken off: a right click on someone else's goes where it always went", function()
+	local ns = Login()
+	Target(WithAuras(Friend(1, { inGroup = false }), {
+		{ id = 5, icon = 105, helpful = true, length = 60 },
+	}))
+	local icons = ShownIcons(PugUnitFrames_target)
+	Equal(1, #icons)
+	Equal(nil, icons[1].cancels)
+	M.ClickOn(icons[1].button, "RightButton")
+	Equal(0, #M.cancelled)
+	Equal(1, #M.worldClicks, "no floor under icons that take no click: as before, it goes on to the world")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("buff icons on the player's plate itself take no mouse: a click there is the plate's", function()
+	local ns = I.Login({ player = { buffs = 4, buffSide = "inside" } })
+	local frame = PugUnitFrames_player
+	I.Auras("player", { { id = 1, icon = 101, helpful = true, length = 1800, mine = true } })
+	local icons = ShownIcons(frame)
+	Equal(1, #icons)
+	False(icons[1].button.mouse, "an icon on the plate lets the mouse through")
+	Equal(nil, frame.auras.sides.inside.floor, "and has no floor under it")
+	M.ClickOn(icons[1].button, "RightButton")
+	Equal(0, #M.cancelled)
+	Equal(frame, M.clicked.frame, "the click is the plate's")
+	Equal(0, #M.worldClicks)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a right click on a lit reminder takes that buff off, and the reminder is back", function()
+	Mage()
+	local ns = Login()
+	local frame = PugUnitFrames_player
+	Buffed(INTELLECT)
+	local spot = Reminders(frame)[1]
+	local button = M.SlotButton(frame.reminders.host, "MAGE1")
+	True(button:IsVisible(), "the buff is on: its icon covers the reminder")
+	M.ClickOn(button, "RightButton")
+	Equal(1, #M.cancelled)
+	Equal(INTELLECT, M.cancelled[1].spell)
+	Equal(0, #M.worldClicks, "the reminder's own place kept the click")
+	M.Advance(0)
+	False(button:IsVisible(), "the buff is off")
+	True(spot:IsVisible(), "and the reminder blinks again")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("on a game whose icons cannot take a buff off, a right click does nothing and /pug status says so", function()
+	M.auraButtonLacks.SetCancelAuraButtons = true
+	local ns = I.Login({ player = { buffs = 8 } })
+	local frame = PugUnitFrames_player
+	I.Auras("player", { { id = 1, icon = 101, helpful = true, length = 1800, mine = true } })
+	local icons = ShownIcons(frame)
+	Equal(nil, icons[1].cancels)
+	M.ClickOn(icons[1].button, "RightButton")
+	Equal(0, #M.cancelled)
+	Equal(1, #ShownIcons(frame))
+	I.Status()
+	True(Printed("this game's icons cannot take a buff off"))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("on a game without the template for it there is no floor: that is an error on record, and the icons still stand and take their click", function()
+	M.noLayoutTemplate = true
+	local ns = I.Login({ player = { buffs = 8 } })
+	local frame = PugUnitFrames_player
+	I.Auras("player", { { id = 1, icon = 101, helpful = true, length = 1800, mine = true } })
+	local icons = ShownIcons(frame)
+	Equal(1, #icons, "the icon is there")
+	Equal(nil, frame.auras.sides.above.floor)
+	M.ClickOn(icons[1].button, "RightButton")
+	Equal(1, #M.cancelled, "and a right click takes the buff off")
+	Equal(1, #M.worldClicks, "but is a click on the world as well")
+	Equal(1, #ns.GetProblems(), "said once, however many icons and layouts")
+	True(ns.GetProblems()[1].text:find("DisableUntrustedLayoutScriptsTemplate", 1, true) ~= nil)
+	M.luaErrors = {} -- this scenario's own doing, not a failure of it
+end)
+
+---------------------------------------------------------------------------
+-- A right click on a debuff casts the player's own spell that takes it off
+---------------------------------------------------------------------------
+-- The spells, by their numbers in the game, and what this section sets up with them.
+local C = {
+	REMOVE_LESSER_CURSE = 475, REMOVE_CURSE = 2782, ABOLISH_POISON = 2893, CURE_POISON = 8946,
+	CLEANSE = 4987, PURIFY = 1152, DISPEL_MAGIC = 527, DISPEL_MAGIC_2 = 988, ABOLISH_DISEASE = 552, CURE_DISEASE = 528,
+	TOTEM_CURE_POISON = 526, TOTEM_CURE_DISEASE = 2870, DEVOUR_MAGIC = 19736, SHATTER_CURSE = 1299026, STONEFORM = 20594,
+	MAGIC = 1, CURSE = 2, DISEASE = 3, POISON = 4, NONE = 0,
+}
+C.NAMES = {
+	[475] = "Remove Lesser Curse", [2782] = "Remove Curse", [2893] = "Abolish Poison", [8946] = "Cure Poison",
+	[4987] = "Cleanse", [1152] = "Purify", [527] = "Dispel Magic", [988] = "Dispel Magic", [552] = "Abolish Disease",
+	[528] = "Cure Disease", [526] = "Cure Poison", [2870] = "Cure Disease", [19736] = "Devour Magic",
+	[1299026] = "Shatter Curse", [20594] = "Stoneform",
+}
+
+-- A player of this class who knows these spells.
+function C.Knows(class, spells)
+	Player(class)
+	for spell, name in pairs(C.NAMES) do
+		M.spells[spell] = { name = name, icon = 1 }
+	end
+	for _, spell in ipairs(spells) do
+		M.knownSpells[spell] = true
+	end
+end
+
+-- A debuff of a kind.
+function C.Debuff(id, kind, extra)
+	local aura = { id = id, icon = 100 + id, helpful = false, kind = kind, length = 30 }
+	for key, value in pairs(extra or {}) do
+		aura[key] = value
+	end
+	return aura
+end
+
+-- A right click on the first debuff icon of a frame (or on the one of that number).
+function C.RightClick(frame, which, modifiers)
+	local icons = ShownIcons(frame)
+	return M.ClickOn(icons[which or 1].button, "RightButton", modifiers)
+end
+
+-- The spells cast so far, as "spell on unit", in order.
+function C.Cast()
+	local said = {}
+	for index, cast in ipairs(M.casts) do
+		said[index] = tostring(cast.spell) .. " on " .. tostring(cast.unit)
+	end
+	return table.concat(said, ", ")
+end
+
+Test("a mage's right click on a party member's debuff casts Remove Lesser Curse on them while they have a curse", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = Login()
+	Party(2)
+	local member, other = PartyButton(ns, 1), PartyButton(ns, 2)
+	I.Auras("party1", { C.Debuff(31, C.CURSE), C.Debuff(32, C.NONE) })
+	I.Auras("party2", { C.Debuff(41, C.POISON) })
+	Equal(2, #ShownIcons(member))
+
+	C.RightClick(member, 2)
+	Equal("475 on party1", C.Cast(), "on either of their debuff icons: the spell is for the curse they have")
+	Equal(0, #M.worldClicks, "and the click is not the world's")
+	C.RightClick(member, 1, "shift-")
+	Equal("475 on party1, 475 on party1", C.Cast(), "with a key held as without")
+
+	M.ClickOn(ShownIcons(member)[1].button, "LeftButton")
+	Equal(2, #M.casts, "a left click casts nothing")
+
+	C.RightClick(other)
+	Equal(2, #M.casts, "poison is not a mage's to remove: nothing is cast")
+	Equal(1, #M.worldClicks, "and the click goes on to the world, as it did before")
+
+	-- The curse goes, another debuff stays: nothing left for the mage there.
+	I.Auras("party1", { C.Debuff(32, C.NONE) })
+	C.RightClick(member)
+	Equal(2, #M.casts)
+	Equal(2, #M.worldClicks)
+
+	-- In a fight a curse lands on the other member: the game's parts take it up by themselves.
+	M.SetCombat(true)
+	I.Auras("party2", { C.Debuff(41, C.POISON), C.Debuff(42, C.CURSE) })
+	C.RightClick(other, 1)
+	Equal("475 on party2", tostring(M.casts[3].spell) .. " on " .. M.casts[3].unit, "cast in the fight")
+	Equal("number", M.casts[3].by, "by the spell's number, so that it is the same in every language")
+	Equal(0, #M.blocked, "and nothing of the addon's was refused")
+	M.SetCombat(false)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("on the player's own frame a right click on a debuff reaches its button, over the floor that the buffs' click needs", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = I.Login({ player = { buffs = 8, debuffs = 4 } })
+	local frame, cfg = PugUnitFrames_player, ns.db.units.player
+	I.Auras("player", {
+		{ id = 1, icon = 101, helpful = true, length = 1800, mine = true },
+		C.Debuff(31, C.CURSE),
+	})
+	local icons = ShownIcons(frame)
+	Equal(2, #icons, "the curse, and the buff in the row over it")
+	local floor = frame.auras.sides.above.floor
+	True(floor:IsVisible())
+	True(floor.level < frame.cures.clicks[1].level, "the floor lies under the debuff's button")
+
+	M.ClickOn(icons[1].button, "RightButton")
+	Equal("475 on player", C.Cast(), "the debuff's click is not kept by the floor")
+	Equal(0, #M.cancelled)
+	M.ClickOn(icons[2].button, "RightButton")
+	Equal(1, #M.cancelled, "the buff's click takes the buff off")
+	Equal(1, #M.casts, "and casts nothing")
+	Equal(0, #M.worldClicks)
+
+	-- Without buff icons there is no click on that side to keep from the world: no floor.
+	I.Auras("player", { C.Debuff(32, C.NONE) })
+	cfg.buffs = 0
+	ns.Refresh()
+	False(floor:IsVisible(), "the floor goes with the buff icons")
+	C.RightClick(frame)
+	Equal(1, #M.casts)
+	Equal(1, #M.worldClicks, "a debuff that is nobody's to remove: the click goes on, as on any other frame")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the click acts on the press or on the release, as the game's own setting says, and once", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = Login()
+	Target(WithAuras(Friend(1, { inGroup = false }), { C.Debuff(31, C.CURSE) }))
+	C.RightClick(PugUnitFrames_target)
+	Equal("475 on target", C.Cast(), "on the press")
+	M.keyDown = false
+	C.RightClick(PugUnitFrames_target)
+	Equal("475 on target, 475 on target", C.Cast(), "or on the release, for a player who has it so")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a druid's right click casts the spell for what the unit has: the curse first, then the poison", function()
+	C.Knows("DRUID", { C.REMOVE_CURSE, C.ABOLISH_POISON, C.CURE_POISON })
+	local ns = Login()
+	Party(1)
+	local member = PartyButton(ns, 1)
+	I.Auras("party1", { C.Debuff(31, C.POISON), C.Debuff(32, C.CURSE), C.Debuff(33, C.MAGIC) })
+	C.RightClick(member, 1)
+	Equal("2782 on party1", C.Cast(), "curse and poison both: Remove Curse, which is named first")
+	I.Auras("party1", { C.Debuff(31, C.POISON), C.Debuff(33, C.MAGIC) })
+	C.RightClick(member, 2)
+	Equal("2782 on party1, 2893 on party1", C.Cast(), "the curse gone: Abolish Poison, the better of the two for poison")
+	I.Auras("party1", { C.Debuff(33, C.MAGIC) })
+	C.RightClick(member)
+	Equal(2, #M.casts, "magic is not a druid's to remove")
+	Equal(2, #member.cures.armed, "two spells are in place")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a druid who has only learnt Cure Poison casts that, and nothing for a curse", function()
+	C.Knows("DRUID", { C.CURE_POISON })
+	local ns = Login()
+	Party(1)
+	local member = PartyButton(ns, 1)
+	I.Auras("party1", { C.Debuff(31, C.CURSE) })
+	C.RightClick(member)
+	Equal(0, #M.casts)
+	I.Auras("party1", { C.Debuff(31, C.CURSE), C.Debuff(32, C.POISON) })
+	C.RightClick(member)
+	Equal("8946 on party1", C.Cast())
+
+	-- At level 24 Remove Curse is learnt: in place from then on.
+	M.knownSpells[C.REMOVE_CURSE] = true
+	M.Fire("SPELLS_CHANGED")
+	C.RightClick(member)
+	Equal("8946 on party1, 2782 on party1", C.Cast())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a paladin casts Cleanse for all three of its kinds once it is learnt, and Purify for its two until then", function()
+	C.Knows("PALADIN", { C.PURIFY })
+	local ns = Login()
+	Party(1)
+	local member = PartyButton(ns, 1)
+	I.Auras("party1", { C.Debuff(31, C.MAGIC) })
+	C.RightClick(member)
+	Equal(0, #M.casts, "Purify does nothing for magic")
+	I.Auras("party1", { C.Debuff(32, C.DISEASE) })
+	C.RightClick(member)
+	Equal("1152 on party1", C.Cast())
+	I.Auras("party1", { C.Debuff(33, C.POISON) })
+	C.RightClick(member)
+	Equal("1152 on party1, 1152 on party1", C.Cast())
+
+	M.knownSpells[C.CLEANSE] = true
+	M.Fire("LEARNED_SPELL_IN_SKILL_LINE")
+	Equal(1, #member.cures.armed, "one spell for everything: Purify is left with no kind of its own")
+	for id, kind in pairs({ [41] = C.MAGIC, [42] = C.DISEASE, [43] = C.POISON }) do
+		M.casts = {}
+		I.Auras("party1", { C.Debuff(id, kind) })
+		C.RightClick(member)
+		Equal("4987 on party1", C.Cast(), "Cleanse for kind " .. kind)
+	end
+	I.Auras("party1", { C.Debuff(44, C.CURSE) })
+	M.casts = {}
+	C.RightClick(member)
+	Equal(0, #M.casts, "a curse is nobody's here")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a priest casts the highest Dispel Magic known for magic and Abolish Disease before Cure Disease", function()
+	C.Knows("PRIEST", { C.DISPEL_MAGIC, C.CURE_DISEASE })
+	local ns = Login()
+	Party(1)
+	local member = PartyButton(ns, 1)
+	I.Auras("party1", { C.Debuff(31, C.MAGIC), C.Debuff(32, C.DISEASE) })
+	C.RightClick(member)
+	Equal("527 on party1", C.Cast(), "magic first")
+	I.Auras("party1", { C.Debuff(32, C.DISEASE) })
+	C.RightClick(member)
+	Equal("527 on party1, 528 on party1", C.Cast())
+
+	M.knownSpells[C.DISPEL_MAGIC_2], M.knownSpells[C.ABOLISH_DISEASE] = true, true
+	M.Fire("SPELLS_CHANGED")
+	M.casts = {}
+	I.Auras("party1", { C.Debuff(31, C.MAGIC), C.Debuff(32, C.DISEASE) })
+	C.RightClick(member)
+	I.Auras("party1", { C.Debuff(32, C.DISEASE) })
+	C.RightClick(member)
+	Equal("988 on party1, 552 on party1", C.Cast(), "the second rank, and Abolish Disease")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a spell of one's own people is cast on oneself alone, and only for a kind the class has nothing for", function()
+	C.Knows("PRIEST", { C.DISPEL_MAGIC, C.CURE_DISEASE, C.STONEFORM })
+	local ns = I.Login({ player = { debuffs = 4 } })
+	Party(1)
+	local own, member = PugUnitFrames_player, PartyButton(ns, 1)
+	I.Auras("player", { C.Debuff(31, C.POISON) })
+	C.RightClick(own)
+	Equal("20594 on player", C.Cast(), "a dwarf's Stoneform for poison, which no priest removes")
+	I.Auras("player", { C.Debuff(31, C.POISON), C.Debuff(32, C.DISEASE) })
+	C.RightClick(own)
+	Equal("20594 on player, 528 on player", C.Cast(), "disease is the priest's own: Cure Disease comes first")
+	I.Auras("party1", { C.Debuff(41, C.POISON) })
+	C.RightClick(member)
+	Equal(2, #M.casts, "nobody else's poison is Stoneform's to remove")
+	Equal(3, #own.cures.armed, "three spells on the player's own frame")
+	Equal(2, #member.cures.armed, "two on anyone else's")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("an orc mage's own curse is taken off by the class's spell, not the orc's", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE, C.SHATTER_CURSE })
+	local ns = I.Login({ player = { debuffs = 4 } })
+	I.Auras("player", { C.Debuff(31, C.CURSE) })
+	C.RightClick(PugUnitFrames_player)
+	Equal("475 on player", C.Cast())
+	Equal(1, #PugUnitFrames_player.cures.armed, "Shatter Curse is left with no kind of its own")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("an orc warrior's own curse is taken off by Shatter Curse, and that is all a warrior has", function()
+	C.Knows("WARRIOR", { C.SHATTER_CURSE })
+	local ns = I.Login({ player = { debuffs = 4 } })
+	Party(1)
+	I.Auras("player", { C.Debuff(31, C.CURSE) })
+	C.RightClick(PugUnitFrames_player)
+	Equal("1299026 on player", C.Cast())
+	Equal(nil, PartyButton(ns, 1).cures.shape, "nothing is made for a frame with nothing to cast")
+	I.Status()
+	True(Printed("Right click on a debuff: Shatter Curse (Curse); on: player, target, focus, party."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a warlock's is the felhunter's Devour Magic, cast by its name", function()
+	C.Knows("WARLOCK", {})
+	local ns = Login()
+	Party(1)
+	I.Auras("party1", { C.Debuff(31, C.MAGIC) })
+	C.RightClick(PartyButton(ns, 1))
+	Equal("Devour Magic on party1", C.Cast())
+	Equal("name", M.casts[1].by, "a pet's spell goes by its name")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("an enemy's debuffs are not clicked off, a friendly target's are", function()
+	C.Knows("PRIEST", { C.DISPEL_MAGIC })
+	local ns = Login()
+	Target(WithAuras(HOGGER, { C.Debuff(31, C.MAGIC, { mine = true }) }))
+	C.RightClick(PugUnitFrames_target)
+	Equal(0, #M.casts, "Dispel Magic is not cast on someone the player can attack")
+	Target(WithAuras(Friend(1, { inGroup = false }), { C.Debuff(32, C.MAGIC) }))
+	C.RightClick(PugUnitFrames_target)
+	Equal("527 on target", C.Cast())
+	-- Another target in the middle of a fight: the parts follow the unit.
+	M.SetCombat(true)
+	Target(WithAuras(Friend(2, { inGroup = false }), { C.Debuff(33, C.DISEASE) }))
+	C.RightClick(PugUnitFrames_target)
+	Equal(1, #M.casts, "this one has nothing a priest without Cure Disease removes")
+	Target(WithAuras(Friend(3, { inGroup = false }), { C.Debuff(34, C.MAGIC) }))
+	C.RightClick(PugUnitFrames_target)
+	Equal("527 on target, 527 on target", C.Cast())
+	Equal(0, #M.blocked)
+	M.SetCombat(false)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the click reaches as far as the rows of debuff icons: not a buff's row, and not where no debuff stands", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = Login()
+	local frame = PugUnitFrames_target
+	Target(WithAuras(Friend(1, { inGroup = false }), {
+		C.Debuff(31, C.CURSE), C.Debuff(32, C.NONE),
+		{ id = 21, icon = 121, helpful = true, length = 60 },
+	}))
+	local icons = ShownIcons(frame)
+	Equal(3, #icons, "two debuffs in the first row over the plate, a buff in the row over them")
+	M.ClickOn(icons[3].button, "RightButton")
+	Equal(0, #M.casts, "a right click on the buff casts nothing")
+
+	-- The button for a spell is pinned by two corners: to the shape, which is as large as the
+	-- rows of debuff icons, and to its sensor, which is a row wide while there is a curse.
+	local cures = frame.cures
+	local click, shape, sensor = cures.clicks[1], cures.shape, cures.sensors[1]
+	Equal(2, #click.anchors)
+	Equal("TOPLEFT", click.anchors[1][1], "the far end of the rows, at the side they start from")
+	Equal(shape, click.anchors[1][2])
+	Equal("BOTTOMRIGHT", click.anchors[2][1], "the near end, at the side they run to")
+	Equal(sensor, click.anchors[2][2])
+	Equal(frame, click.parent, "it hangs on the unit button itself, as its containers do")
+	Equal(frame, shape.parent)
+	True(click.protected, "one of the game's secure buttons")
+	True(click.layoutScriptsOff, "that runs no layout scripts, so that it may be pinned there")
+	True(click.level < icons[1].button.level, "under the icons")
+	Equal(nil, click.scripts.PreClick, "and with no script of the addon's on it")
+	Equal(nil, click.scripts.PostClick)
+	Equal(nil, click.scripts.OnEnter)
+	-- The containers it is pinned to show nothing and take no mouse: the icon the player points
+	-- at, and reads the tooltip of, is the one the icons' own container shows.
+	for _, container in ipairs({ shape, sensor }) do
+		for _, group in ipairs(container.groups) do
+			for _, button in ipairs(group.buttons) do
+				False(button.mouse, "a button of the unseen containers takes no mouse")
+				Equal(nil, button.parts.icon, "and has no parts")
+			end
+		end
+	end
+
+	-- A row wide: a click beside the last debuff, in its row, is still the curse's.
+	local left, bottom, width, height = M.Rect(icons[2].button)
+	M.ClickAt(left + width + 40, bottom + height / 2, "RightButton")
+	Equal("475 on target", C.Cast(), "the row of the debuffs, to its end")
+	-- Over the rows of debuffs it has no reach.
+	M.ClickAt(left + width + 40, bottom + height + 40, "RightButton")
+	Equal(1, #M.casts)
+
+	-- No curse: the button has no size, and the same click is the world's.
+	I.Auras("target", { C.Debuff(32, C.NONE), { id = 21, icon = 121, helpful = true, length = 60 } })
+	local before = #M.worldClicks
+	M.ClickAt(left + width + 40, bottom + height / 2, "RightButton")
+	Equal(1, #M.casts)
+	Equal(before + 1, #M.worldClicks)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("debuffs that run into a second row are clicked in both rows, and the buffs' row after them is not", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = I.Login({ target = { auraPerRow = 2 } })
+	local frame = PugUnitFrames_target
+	Target(WithAuras(Friend(1, { inGroup = false }), {
+		C.Debuff(31, C.NONE), C.Debuff(32, C.NONE), C.Debuff(33, C.CURSE),
+		{ id = 21, icon = 121, helpful = true, length = 60 },
+	}))
+	local icons = ShownIcons(frame)
+	Equal(4, #icons)
+	local _, firstRow = M.Rect(icons[1].button)
+	local _, secondRow = M.Rect(icons[3].button)
+	local _, buffRow = M.Rect(icons[4].button)
+	True(secondRow > firstRow and buffRow > secondRow, "two rows of debuffs over the plate, then the buff's")
+	M.ClickOn(icons[1].button, "RightButton")
+	M.ClickOn(icons[3].button, "RightButton")
+	Equal("475 on target, 475 on target", C.Cast(), "an icon of either row")
+	M.ClickOn(icons[4].button, "RightButton")
+	Equal(2, #M.casts, "the buff's row is past the button's reach")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("what is put in place the first time is already as the icons are: their rows, their number, their filter", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = I.Login({ target = { cure = false, myDebuffs = true, auraPerRow = 2, debuffs = 7 } })
+	local frame, cfg = PugUnitFrames_target, ns.db.units.target
+	Target(WithAuras(Friend(1, { inGroup = false }), {
+		C.Debuff(31, C.NONE, { mine = true }), C.Debuff(32, C.NONE, { mine = true }), C.Debuff(33, C.CURSE, { mine = true }),
+		C.Debuff(34, C.CURSE),
+	}))
+	Equal(nil, frame.cures, "nothing yet")
+	cfg.cure = true
+	ns.Refresh()
+	local cures = frame.cures
+	local shape, sensor = cures.shape.groupByKey.shape, cures.sensors[1].groupByKey.kind
+	Equal("HARMFUL|PLAYER", shape.filter, "the shape holds what the icons show")
+	Equal("HARMFUL|PLAYER", sensor.filter, "and so does the sensor")
+	Equal(7, shape.maxFrameCount, "as many as there may be icons")
+	Equal(1, sensor.maxFrameCount)
+	Equal(2, shape.layout.elementSpacing, "with the icons' gaps")
+	Equal(2, shape.layout.lineSpacing)
+	local icons = ShownIcons(frame)
+	Equal(3, #icons, "the player's own three, in two rows")
+	local left, bottom, width, height = M.Rect(cures.shape)
+	local iconLeft, iconBottom, iconWidth, iconHeight = M.Rect(icons[3].button)
+	Near(2 * 22 + 2, width, "the shape is two icons wide")
+	Near(2 * 22 + 2, height, "and two rows high")
+	Near(iconBottom + iconHeight, bottom + height, "its far edge is the second row's")
+	M.ClickOn(icons[3].button, "RightButton")
+	Equal("475 on target", C.Cast(), "the second row's icon is clicked")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("debuffs beside the plate at its right, its left and under it are clicked as those over it are", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_target, ns.db.units.target
+	Target(WithAuras(Friend(1, { inGroup = false }), { C.Debuff(31, C.NONE), C.Debuff(32, C.CURSE) }))
+	local corners = {
+		above = { "TOPLEFT", "BOTTOMRIGHT" }, below = { "BOTTOMLEFT", "TOPRIGHT" },
+		right = { "BOTTOMLEFT", "TOPRIGHT" }, left = { "BOTTOMRIGHT", "TOPLEFT" },
+	}
+	for _, side in ipairs({ "above", "below", "right", "left" }) do
+		cfg.debuffSide = side
+		ns.Refresh()
+		M.casts = {}
+		local click = frame.cures.clicks[1]
+		Equal(corners[side][1], click.anchors[1][1], side .. ": pinned to the shape")
+		Equal(corners[side][2], click.anchors[2][1], side .. ": and to the sensor")
+		C.RightClick(frame, 1)
+		Equal("475 on target", C.Cast(), side)
+	end
+	Equal(1, #frame.cures.sensors, "the same parts are used again, however often the icons move")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the right click can be switched off for a frame, and icons on the plate itself are never clicked", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_target, ns.db.units.target
+	Target(WithAuras(Friend(1, { inGroup = false }), { C.Debuff(31, C.CURSE) }))
+	C.RightClick(frame)
+	Equal(1, #M.casts)
+
+	cfg.cure = false
+	ns.Refresh()
+	C.RightClick(frame)
+	Equal(1, #M.casts, "switched off: the click is the world's again")
+	Equal(1, #M.worldClicks)
+	False(frame.cures.clicks[1]:IsShown())
+	False(frame.cures.shape:IsShown(), "and the game is not kept busy with parts nobody uses")
+
+	cfg.cure, cfg.debuffSide = true, "inside"
+	ns.Refresh()
+	False(frame.cures.clicks[1]:IsShown(), "on the plate an icon takes no mouse: the click is the plate's")
+	cfg.debuffSide = "above"
+	ns.Refresh()
+	C.RightClick(frame)
+	Equal(2, #M.casts, "and back")
+
+	-- The switch is on every frame's Icons page.
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	page.tabs.target:Click()
+	page.sections.icons:Click()
+	local box = page.controls.cure
+	True(box:IsShown())
+	Equal("Right-click a debuff to remove it", box.Text:GetText())
+	True(box:GetChecked())
+	box:SetChecked(false)
+	box:Click()
+	False(cfg.cure)
+	C.RightClick(frame)
+	Equal(2, #M.casts, "unticked: off at once")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("with only the player's own debuffs shown, what is not shown is not clicked either", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = I.Login({ target = { myDebuffs = true } })
+	local frame = PugUnitFrames_target
+	Target(WithAuras(Friend(1, { inGroup = false }), { C.Debuff(31, C.CURSE), C.Debuff(32, C.NONE, { mine = true }) }))
+	Equal(1, #ShownIcons(frame), "the one the player put there")
+	C.RightClick(frame)
+	Equal(0, #M.casts, "the curse is not among the icons: the click is not for it")
+	Equal("HARMFUL|PLAYER", frame.cures.sensors[1].groupByKey.kind.filter, "the sensor looks at what the icons show")
+	Equal("HARMFUL|PLAYER", frame.cures.shape.groupByKey.shape.filter)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("in a fight nothing is made or changed: what is asked for then is put in place when it ends", function()
+	C.Knows("DRUID", { C.CURE_POISON })
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_target, ns.db.units.target
+	Target(WithAuras(Friend(1, { inGroup = false }), { C.Debuff(31, C.CURSE), C.Debuff(32, C.POISON) }))
+	M.SetCombat(true)
+
+	-- A spell learnt in the fight: not in place until it is over. What was in place still is.
+	M.knownSpells[C.REMOVE_CURSE] = true
+	M.Fire("SPELLS_CHANGED")
+	Equal(0, #M.blocked, "nothing is asked of a secure button, or of what one is pinned to, in a fight")
+	Equal(1, #frame.cures.armed, "as it was")
+	C.RightClick(frame, 1)
+	Equal("8946 on target", C.Cast(), "the poison's spell, as before the fight")
+	I.Status()
+	True(Printed("some frames wait for the fight to end"))
+
+	-- The icons sent to another side in the fight: frames are laid out when it is over, icons
+	-- and buttons together, so a click on an icon lands on its button all the while.
+	cfg.debuffSide = "below"
+	ns.Refresh()
+	Equal(0, #M.blocked)
+	Equal(nil, frame.auras.sides.below, "not laid out yet")
+	C.RightClick(frame, 1)
+	Equal("8946 on target, 8946 on target", C.Cast())
+
+	M.SetCombat(false)
+	Equal("TOPLEFT", frame.auras.sides.below.container.anchors[1][1], "the fight over: the icons are under the plate")
+	Equal(2, #frame.cures.armed, "and both spells in place")
+	M.casts = {}
+	C.RightClick(frame, 2)
+	Equal("2782 on target", C.Cast(), "under the icons where they now stand, the curse first")
+	I.Status()
+	False(Printed("some frames wait"))
+
+	M.SetCombat(true)
+	cfg.cure = false
+	ns.Refresh()
+	C.RightClick(frame, 1)
+	Equal(2, #M.casts, "switched off in a fight: still there until it ends")
+	M.SetCombat(false)
+	C.RightClick(frame, 1)
+	Equal(2, #M.casts, "and gone then")
+	Equal(0, #M.blocked)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a group's frames are laid out when the fight is over, icons and right click together", function()
+	C.Knows("DRUID", { C.CURE_POISON })
+	local ns = Login()
+	Party(1)
+	local member, cfg = PartyButton(ns, 1), ns.db.units.party
+	I.Auras("party1", { C.Debuff(31, C.CURSE), C.Debuff(32, C.POISON) })
+	local before = M.Rect(ShownIcons(member)[1].button)
+	M.SetCombat(true)
+	cfg.debuffSide = "below"
+	ns.Refresh()
+	Equal(before, (M.Rect(ShownIcons(member)[1].button)), "a member's icons stay where they are for the fight")
+	C.RightClick(member, 2)
+	Equal("8946 on party1", C.Cast(), "and so does what a right click on them lands on")
+	Equal(0, #M.blocked)
+	M.SetCombat(false)
+	True(before ~= (M.Rect(ShownIcons(member)[1].button)), "moved, the fight over")
+	C.RightClick(member, 1)
+	Equal("8946 on party1, 8946 on party1", C.Cast(), "with the button under them")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("someone who joins in the middle of a fight has the right click from the end of it", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = Login()
+	Party(1)
+	M.SetCombat(true)
+	Party(2)
+	local joined = PartyButton(ns, 2)
+	I.Auras("party2", { C.Debuff(31, C.CURSE) })
+	Equal(1, #ShownIcons(joined), "their debuff is drawn")
+	Equal(nil, joined.cures.shape, "but no secure button can be made in a fight")
+	C.RightClick(joined)
+	Equal(0, #M.casts)
+	Equal(0, #M.blocked)
+	M.SetCombat(false)
+	C.RightClick(joined)
+	Equal("475 on party2", C.Cast())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status says which spells a right click casts, for which kinds, and on which frames", function()
+	C.Knows("DRUID", { C.REMOVE_CURSE, C.ABOLISH_POISON, C.CURE_POISON })
+	local ns = Login()
+	I.Status()
+	True(Printed("Right click on a debuff: Remove Curse (Curse), Abolish Poison (Poison); on: target, focus, party."))
+	ns.db.units.focus.cure = false
+	ns.db.units.player.debuffs = 4
+	ns.Refresh()
+	I.Status()
+	True(Printed("Right click on a debuff: Remove Curse (Curse), Abolish Poison (Poison); on: player, target, party."))
+	ns.db.units.target.enabled = false
+	ns.Refresh()
+	I.Status()
+	True(Printed("Right click on a debuff: Remove Curse (Curse), Abolish Poison (Poison); on: player, party."), "a frame that is switched off is not listed")
+	for _, kind in ipairs(ns.Defaults.KINDS) do
+		ns.db.units[kind].cure = false
+	end
+	ns.Refresh()
+	I.Status()
+	True(Printed("Right click on a debuff: Remove Curse (Curse), Abolish Poison (Poison); on: -."))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status says so when the player has no spell that takes a debuff off", function()
+	local ns = Login("ROGUE")
+	Party(1)
+	I.Status()
+	True(Printed("Right click on a debuff: no spell of yours takes a debuff off."))
+	Equal(nil, PartyButton(ns, 1).cures.shape, "and nothing is made for it")
+	I.Auras("party1", { C.Debuff(31, C.CURSE) })
+	C.RightClick(PartyButton(ns, 1))
+	Equal(0, #M.casts)
+	Equal(1, #M.worldClicks, "a click on a debuff icon goes where it always went")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the right click's line of /pug status is in the game's language", function()
+	M.locale = "deDE"
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = Login()
+	I.Status()
+	True(Printed("Rechtsklick auf einen Schwächungszauber: Remove Lesser Curse (Curse); an: target, focus, party."))
+	True(Printed("Symbole: "))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the list of spells that take a debuff off is whole: kinds the game has, numbers, and no kind twice in a spell", function()
+	local ns = Login()
+	local cures = ns.Elements.Cures
+	local kinds = { Magic = true, Curse = true, Disease = true, Poison = true }
+	local classes = 0
+	local function Check(list, what)
+		True(#list > 0, what .. " has spells")
+		for index, cure in ipairs(list) do
+			True(#cure.kinds > 0 and #cure.spells > 0, what .. " " .. index)
+			local seen = {}
+			for _, kind in ipairs(cure.kinds) do
+				True(kinds[kind], what .. ": the game has no kind " .. tostring(kind))
+				False(seen[kind], what .. ": a kind twice")
+				seen[kind] = true
+			end
+			for _, spell in ipairs(cure.spells) do
+				Equal("number", type(spell), what)
+			end
+		end
+	end
+	for class, list in pairs(cures.byClass) do
+		classes = classes + 1
+		Check(list, class)
+	end
+	Equal(6, classes, "paladin, priest, shaman, mage, druid, warlock")
+	Equal(nil, cures.byClass.WARRIOR)
+	Equal(nil, cures.byClass.ROGUE)
+	Equal(nil, cures.byClass.HUNTER)
+	Check(cures.own, "everybody's")
+	True(cures.byClass.WARLOCK[1].pet, "a warlock's is a pet's")
+end)
+
+Test("on a game without the template for it the right click cannot be put in place: an error on record, and the icons stand", function()
+	M.noLayoutTemplate = true
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = Login()
+	Target(WithAuras(Friend(1, { inGroup = false }), { C.Debuff(31, C.CURSE) }))
+	Equal(1, #ShownIcons(PugUnitFrames_target), "the debuff is drawn")
+	C.RightClick(PugUnitFrames_target)
+	Equal(0, #M.casts)
+	True(#ns.GetProblems() >= 1, "said in /pug status")
+	True(ns.GetProblems()[1].text:find("DisableUntrustedLayoutScriptsTemplate", 1, true) ~= nil)
+	M.luaErrors = {} -- this scenario's own doing, not a failure of it
+end)
+
+Test("any mix of settings puts the right click in place and away without an error, in and out of a fight", function()
+	C.Knows("DRUID", { C.REMOVE_CURSE, C.ABOLISH_POISON, C.CURE_POISON, C.STONEFORM })
+	local ns = I.Login({ player = { debuffs = 4, buffs = 4 } })
+	Party(3)
+	Target(WithAuras(Friend(7, { inGroup = false }), { C.Debuff(31, C.CURSE), C.Debuff(32, C.POISON) }))
+	M.SetUnit("focus", WithAuras(Friend(8, { inGroup = false }), { C.Debuff(33, C.POISON) }))
+	M.SetUnit("pet", { name = "Wolf", playerControlled = true, reaction = 5, isPet = true })
+	M.UpdateUnitWatch()
+	I.Auras("player", { C.Debuff(34, C.CURSE), { id = 1, icon = 101, helpful = true, length = 60, mine = true } })
+	I.Auras("party1", { C.Debuff(35, C.CURSE), C.Debuff(36, C.MAGIC) })
+
+	local state = 20261229
+	local function Pick(count)
+		state = (state * 1103515245 + 12345) % 2147483648
+		return math.floor(state / 65536) % count + 1
+	end
+	local sides = { "above", "below", "left", "right", "inside" }
+	for round = 1, 60 do
+		local fighting = round % 3 == 0
+		if fighting then
+			M.SetCombat(true)
+		end
+		for _, kind in ipairs(ns.Defaults.KINDS) do
+			local cfg = ns.db.units[kind]
+			cfg.cure, cfg.auraTime, cfg.myDebuffs = Pick(3) > 1, Pick(2) == 1, Pick(4) == 1
+			cfg.debuffs, cfg.buffs = Pick(7) - 1, Pick(5) - 1
+			cfg.debuffSide, cfg.buffSide = sides[Pick(#sides)], sides[Pick(#sides)]
+			cfg.auraPerRow, cfg.auraSize = Pick(6), 12 + 2 * Pick(8)
+		end
+		M.knownSpells[C.ABOLISH_POISON] = Pick(2) == 1 or nil
+		M.Fire("SPELLS_CHANGED")
+		ns.Refresh()
+		M.Advance(0.3)
+		-- A click on every debuff icon that takes the mouse, wherever it now stands.
+		for _, frame in ipairs({ PugUnitFrames_player, PugUnitFrames_target, PugUnitFrames_focus, PartyButton(ns, 1) }) do
+			for _, part in ipairs(ShownIcons(frame)) do
+				if part.kind == "debuffs" and part.button.mouse ~= false and M.Rect(part.button) then
+					M.ClickOn(part.button, "RightButton")
+				end
+			end
+		end
+		if fighting then
+			M.Advance(1)
+			M.SetCombat(false)
+		end
+		if #ns.GetProblems() > 0 then
+			error("round " .. round .. ": " .. ns.GetProblems()[1].text)
+		end
+		Equal(0, #M.blocked, "round " .. round .. ": nothing refused")
+	end
+	True(#M.casts > 20, "and the clicks cast: " .. #M.casts)
+	for _, cast in ipairs(M.casts) do
+		True(cast.spell == C.REMOVE_CURSE or cast.spell == C.ABOLISH_POISON or cast.spell == C.CURE_POISON or cast.spell == C.STONEFORM, "a spell of the druid's: " .. tostring(cast.spell))
+	end
+end)
+
+Test("where the file for the right click is not loaded yet, /pug status says what to do and nothing else goes wrong", function()
+	C.Knows("MAGE", { C.REMOVE_LESSER_CURSE })
+	local ns = Login()
+	-- The game learns of a new file only when it is started: an update in the middle of a
+	-- session leaves this one out until then, with every other file already the new one.
+	ns.Elements.Cures = nil
+	I.Status()
+	True(Printed("Right click on a debuff: not loaded: close the game completely and start it again."))
+	True(Printed("No errors recorded."))
 	Equal(0, #ns.GetProblems())
 end)

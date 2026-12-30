@@ -84,7 +84,8 @@ error it caught: please open an issue with that text.
     <td width="50%" valign="top">
       <img src="curseforge/web/05-auras.jpg" alt="Debuff icons rimmed by kind, three cast bars, and the four places icons can go">
       <b>Buffs, debuffs and cast bars.</b> Icons with time left and stacks, debuffs rimmed in the
-      color of their kind, on the target only your own if you like. Cast bars with a shield on a
+      color of their kind, on the target only your own if you like. A right click takes a buff of
+      yours off, and removes a debuff your class can remove. Cast bars with a shield on a
       cast that cannot be interrupted; on the target and the focus the bar is green while the cast
       can be interrupted and red while it cannot, and any cast that is interrupted stands a moment
       in red.
@@ -130,7 +131,10 @@ each in a color of their own on party and raid frames, if you switch that on; th
 cast and the whole cast in numbers on its bar ("2.5s / 5.0s"), or the time left alone; a reminder at the
 end of the player frame, the right or the left as you like, of the buffs your class keeps up
 (Arcane Intellect, a blessing, an aspect), lit with its time left while the buff is on and gray and
-blinking while it is not; a player frame
+blinking while it is not; the time left on every icon in figures ("42s", "5m"), with the stacks
+beside it; a right click on one of your own buffs that takes it off, and a right click on a debuff
+that casts your class's spell for it (a mage's Remove Lesser Curse, a druid's Remove Curse or
+Abolish Poison, a paladin's Cleanse) on whoever has it; a player frame
 that fades when nothing is going on; English, German, Spanish and French.
 
 A click on a frame targets the unit, with Shift, Ctrl or Alt held as well, and a right click opens
@@ -196,9 +200,18 @@ Buffs and debuffs are the exception, because for them there is no sealed answer 
 the game keeps auras sealed, an addon that so much as asks which auras a unit has gets an error.
 What the game offers instead is its own aura container, a frame an addon creates and sets up (which
 unit, which auras, how many, in what rows) and the game fills itself. This addon gives each of the
-container's buttons its parts as the game creates it (an icon, a sweep for the time left, a count,
-a rim) and never learns what any aura is. [`Elements/Auras.lua`](PugUnitFrames/Elements/Auras.lua)
-is all of it.
+container's buttons its parts as the game creates it (an icon, a sweep for the time left and a
+text for it in figures, a count, a rim) and never learns what any aura is.
+[`Elements/Auras.lua`](PugUnitFrames/Elements/Auras.lua) is all of it.
+
+A right click on a debuff works the same way round. The addon may not know what debuffs someone
+has, so it does not choose the spell: before any fight it puts one of the game's secure buttons in
+place for each removal spell the player knows, pinned to aura containers that the game sizes by
+what they hold (one with the unit's debuffs as the icons show them, one with a debuff of the kinds
+that spell removes). A spell's button then lies under the debuff icons while there is something
+for it to remove and has no size while there is not, and the click the icon passes on lands on it.
+Nothing is read back. [`Elements/Cures.lua`](PugUnitFrames/Elements/Cures.lua) says more;
+[`tools/class_cures.py`](tools/class_cures.py) takes each class's spells from the game's tables.
 
 The frames are the game's secure unit buttons, and party and raid are its secure group headers, so
 they keep working in combat, including for someone who joins in the middle of a fight. No library
@@ -230,6 +243,7 @@ tools/
   sealed_list.py       makes tools/sealed_apis.txt from Blizzard's API documentation
   class_buffs.py       writes the class buffs the player frame reminds of, from the game's spell names
   class_reach.py       writes the spells a target's range is measured by, from the game's tables
+  class_cures.py       writes each class's spells that take a debuff off someone, from the game's tables
 ```
 
 Two test suites, neither needing the game:

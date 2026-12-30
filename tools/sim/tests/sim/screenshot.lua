@@ -384,6 +384,19 @@ end
 -- the scene does what they would do: one of the addon's buttons for each aura, in the rows the
 -- game lays them in (debuffs first, the buffs on a fresh row after them), each drawn on the
 -- parts the addon gave that button. The light for a debuff the player can remove likewise.
+-- The time left of an aura as the game writes it on the text the addon gives a button for it:
+-- one unit and its letter, seconds up to a minute and a half, minutes up to an hour and a half.
+local function TimeLeft(seconds)
+	if seconds <= 0 then
+		return ""
+	elseif seconds <= 90 then
+		return ("%ds"):format(seconds)
+	elseif seconds <= 5400 then
+		return ("%dm"):format(math.ceil(seconds / 60))
+	end
+	return ("%dh"):format(math.ceil(seconds / 3600))
+end
+
 local FLOW = { -- the corner a side's rows start from, and which way they run across and along
 	above = { "BOTTOMLEFT", 1, 1 }, below = { "TOPLEFT", 1, -1 }, right = { "TOPLEFT", 1, -1 },
 	left = { "TOPRIGHT", -1, -1 }, inside = { "BOTTOMRIGHT", -1, 1 },
@@ -434,6 +447,8 @@ for _, frame in ipairs(ns.Frame.All()) do
 						part.button:SetPoint(corner, there.container, corner, across * here.column * step, along * here.row * step)
 						part.icon:SetTexture(Icon(aura.spell))
 						part.count:SetText(aura.stacks >= 2 and tostring(aura.stacks) or "")
+						-- (The addon has put the text for the time up or away by the frame's settings.)
+						part.time:SetText(TimeLeft(aura.left))
 						local duration = C_DurationUtil.CreateDuration()
 						duration:SetTimeFromEnd(now + aura.left, aura.total)
 						part.cooldown:SetCooldownFromDurationObject(duration, true)

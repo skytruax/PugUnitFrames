@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.3.23
+
+New:
+
+- **The time left on icons, in figures.** Every buff and debuff icon now says how long it has left, along its foot: "42s", "5m", "2h". A count of stacks stands in the top right corner of the icon, out of its way. "Time left as a number on icons" is now a setting of each frame (Options > Frames > Icons) and starts switched on; the one switch for all frames, which started off, is gone. An icon smaller than 16 carries no figures: they could not be read.
+- **A right click on one of your own buffs takes it off**, as on the game's own row of buff icons. That goes for the buff icons of your player frame and for a lit reminder of a class buff.
+- **A right click on a debuff removes it, if your class can.** It casts the spell of yours that takes that kind of debuff off, on whoever has it: you, your target, your focus, your pet, a member of your party. Which spell is chosen by what they have on them:
+    - mage: Remove Lesser Curse for a curse;
+    - druid: Remove Curse for a curse, Abolish Poison (Cure Poison until you have it) for poison;
+    - priest: Dispel Magic for magic, Abolish Disease (Cure Disease until you have it) for a disease;
+    - paladin: Cleanse for magic, a disease and poison (Purify for the last two until you have it);
+    - shaman: Cure Poison and Cure Disease;
+    - warlock: the felhunter's Devour Magic for magic, while the felhunter is out;
+    - on yourself, for a kind your class has nothing for: an orc's Shatter Curse, a dwarf's Stoneform.
+
+  "Right-click a debuff to remove it" is a setting of each frame (Options > Frames > Icons) and starts switched on.
+
+Good to know:
+
+- If someone has two kinds on them that you can remove, the click casts the spell that stands first in the list above. Click again for the next.
+- The right click is for someone you can help. Nothing is cast on an enemy, and a debuff that is none of your kinds is left alone: the click then goes where it always went.
+- It counts what the icons show. With "Only my debuffs" on for a frame, a debuff that is not shown there is not removed by a click there either.
+- Where the icons stand on the frame itself (the raid frames, as they start), an icon takes no mouse and a click is the frame's, as before.
+- A spell you learn, or a setting you change, in the middle of a fight is taken up when the fight ends.
+- A click on one of your own buff icons, and a right click on a debuff you can remove, no longer goes through to the world behind the icon.
+- `/pug status` has two new lines. "Icons" says how the time came to be written and whether a right click takes a buff off; "Right click on a debuff" names the spells in place for your character, the kinds each is for, and the frames. If the figures are missing or a click does nothing, type `/pug status` and send those two lines.
+- This version adds a file to the addon, and the game only learns of a new file when it is started. If you update while the game is running, close the game completely and start it again: after a reload alone, the right click on a debuff is not there yet.
+
 ## v0.3.22
 
 After a player's question:
