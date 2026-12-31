@@ -1,8 +1,9 @@
 local ADDON, ns = ...
 
--- The options: a page for the look and the profile, and a page for the frames, one at a time.
--- The controls are drawn from the description of the settings in Defaults.lua, so a setting
--- added there appears here by itself, checked the same way wherever it comes from.
+-- The options: a page for the look and the profile, a page for the frames, one at a time, and
+-- a page for the toolbox (Toolbox.lua). The controls are drawn from the description of the
+-- settings in Defaults.lua, so a setting added there appears here by itself, checked the same
+-- way wherever it comes from.
 local Options = {}
 ns.Options = Options
 
@@ -49,6 +50,7 @@ local SETTING_LABELS = {
 	perColumn = "Members per column", columnGrowth = "Columns go", columnSpacing = "Gap between columns",
 	scaleSmall = "Size with up to 10 players", scaleMid = "Size with up to 20 players",
 	hideParty = "Hide the party frames in a raid",
+	mountZoom = "Zoom out while mounted", mountZoomPercent = "Zoom out by",
 }
 
 -- The sections a frame's settings are shown in (Defaults.UNIT_SECTIONS).
@@ -78,6 +80,8 @@ local CHOICE_LABELS = {
 
 -- Numbers that are a share of something are shown as a percentage.
 local AS_PERCENT = { scale = true, scaleSmall = true, scaleMid = true, farAlpha = true, alpha = true, calm = true }
+-- And the ones that are kept as a percentage get its sign.
+local IN_PERCENT = { mountZoomPercent = true }
 
 local function SettingLabel(key)
 	return L[SETTING_LABELS[key]]
@@ -90,6 +94,8 @@ end
 local function NumberText(key, value)
 	if AS_PERCENT[key] then
 		return ("%d%%"):format(value * 100 + 0.5)
+	elseif IN_PERCENT[key] then
+		return ("%d%%"):format(value)
 	end
 	return ("%d"):format(value)
 end
@@ -182,6 +188,49 @@ local function MakeChoice(panel, key, spec, get, set)
 
 	row.Sync = function()
 		button:SetText(ChoiceLabel(key, get()))
+	end
+	row.Place = PlaceAt
+	return row
+end
+
+-- A label, then the game's own slider, with a stepper at each end and the value after it. A
+-- game without that slider gets the - and + of MakeStepper for the setting.
+local SLIDER_ROW = 40
+local function MakeSlider(panel, key, spec, get, set)
+	local Game = MinimalSliderWithSteppersMixin
+	if not (Game and Game.Event and Game.Label) then
+		return MakeStepper(panel, key, spec, get, set)
+	end
+	local row = CreateFrame("Frame", nil, panel)
+	row:SetSize(2 * COLUMN - 10, SLIDER_ROW)
+	local label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	label:SetPoint("LEFT", 4, 0)
+	label:SetText(SettingLabel(key))
+
+	-- Onto the step's grid and inside the range: a slider answers with whatever lies under the
+	-- pointer.
+	local function OnGrid(value)
+		local stepped = math.floor((value - spec.low) / spec.step + 0.5) * spec.step + spec.low
+		return math.max(spec.low, math.min(spec.high, stepped))
+	end
+	local slider = CreateFrame("Frame", nil, row, "MinimalSliderWithSteppersTemplate")
+	slider:SetPoint("LEFT", row, "LEFT", LABEL_WIDTH, 0)
+	slider:Init(get(), spec.low, spec.high, (spec.high - spec.low) / spec.step, {
+		[Game.Label.Right] = function(value)
+			return NumberText(key, OnGrid(value))
+		end,
+	})
+	-- The game calls this with whoever registered it first, then the value.
+	slider:RegisterCallback(Game.Event.OnValueChanged, function(_, value)
+		value = OnGrid(value)
+		if value ~= get() then
+			ns.Try(set, value)
+		end
+	end, row)
+	row.slider = slider
+
+	row.Sync = function()
+		slider:SetValue(get())
 	end
 	row.Place = PlaceAt
 	return row
@@ -457,8 +506,64 @@ local function BuildFrames(panel)
 	reset:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 16, 14)
 end
 
+---------------------------------------------------------------------------
+-- The toolbox page
+---------------------------------------------------------------------------
+local toolbox = { controls = {} }
+
+local function SyncToolbox()
+	if not toolbox.panel then
+		return
+	end
+	for _, control in ipairs(toolbox.controls) do
+		control:Sync()
+	end
+end
+
+local function BuildToolbox(panel)
+	MakeHeading(panel, L["Toolbox"], 16, -16)
+	-- The toolbox is a file of its own, new in 0.3.26, and the game learns of a new file only
+	-- when it is started: after an update in the middle of a session it is not there yet.
+	if not ns.Toolbox then
+		local missing = panel:CreateFontString(nil, "ARTWORK", "GameFontRed")
+		missing:SetPoint("TOPLEFT", 20, -52)
+		missing:SetText(L["not loaded: close the game completely and start it again"])
+		toolbox.missing = missing
+		return
+	end
+	local y = -50
+	local camera = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	camera:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, y)
+	camera:SetText(L["Camera"])
+	y = y - 24
+	for _, key in ipairs(Defaults.TOOLBOX_ORDER) do
+		local spec = Defaults.GENERAL_SPEC[key]
+		local make = spec.type == "number" and MakeSlider or MakeControl
+		local control = make(panel, key, spec,
+			function() return ns.db[key] end,
+			function(value)
+				ns.db[key] = value
+				-- The camera follows at once: nothing about the frames has changed.
+				ns.Toolbox.Sync()
+				SyncToolbox()
+			end)
+		control:Place(16, y)
+		y = y - (spec.type == "number" and SLIDER_ROW or ROW)
+		toolbox.controls[#toolbox.controls + 1] = control
+		toolbox[key] = control
+	end
+	local note = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	note:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, y - 6)
+	note:SetWidth(PAGE_WIDTH - 24)
+	note:SetJustifyH("LEFT")
+	-- The second sentence names the game's own setting by the name the game gives it.
+	note:SetText(L["The camera glides out when you mount and back in by the same amount when you dismount."] .. " "
+		.. L["A camera that is already as far out as the game allows stays where it is (the game's setting: %s)."]:format(MAX_FOLLOW_DIST or "Max Camera Distance"))
+	toolbox.note = note
+end
+
 -- For the test suite, which presses the controls.
-Options.pages = { general = general, frames = frames }
+Options.pages = { general = general, frames = frames, toolbox = toolbox }
 
 ---------------------------------------------------------------------------
 -- Registering with the game's Settings window
@@ -469,6 +574,9 @@ function Options.Sync()
 	end
 	if frames.panel and frames.panel:IsShown() then
 		SyncFrames()
+	end
+	if toolbox.panel and toolbox.panel:IsShown() then
+		SyncToolbox()
 	end
 end
 
@@ -494,6 +602,8 @@ function Options.Register()
 	Options.category = Settings.RegisterCanvasLayoutCategory(generalPanel, "Pug Unit Frames")
 	Settings.RegisterAddOnCategory(Options.category)
 	Options.framesCategory = Settings.RegisterCanvasLayoutSubcategory(Options.category, framesPanel, L["Frames"])
+	local toolboxPanel = MakePanel(toolbox, BuildToolbox, SyncToolbox)
+	Options.toolboxCategory = Settings.RegisterCanvasLayoutSubcategory(Options.category, toolboxPanel, L["Toolbox"])
 end
 
 function Options.Open()

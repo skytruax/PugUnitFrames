@@ -233,6 +233,12 @@ end
 -- Brings every frame in line with the settings: called after a setting changes, a profile is
 -- switched or imported. Sizes and positions wait for the end of a fight; the rest is immediate.
 function ns.Refresh()
+	-- The toolbox has nothing to do with the frames and does not wait for them. (It is a file of
+	-- its own, new in 0.3.26: after an update in the middle of a session it is not there until
+	-- the game is started again.)
+	if ns.Toolbox then
+		ns.Try(ns.Toolbox.Sync)
+	end
 	if not built then
 		return
 	end
@@ -629,6 +635,16 @@ local function Status()
 	local asked, totems = ns.Try(ns.Elements.Totems.Status)
 	if asked and totems then
 		ns.Print(L["Totems"] .. ": " .. totems .. ".")
+	end
+	-- The toolbox's one helper, said apart as well. (A file of its own, new in 0.3.26: see the
+	-- note at the right click above.)
+	if not ns.Toolbox then
+		ns.Print(L["Zoom out while mounted"] .. ": " .. L["not loaded: close the game completely and start it again"] .. ".")
+	else
+		local zoomed, zoom = ns.Try(ns.Toolbox.Status)
+		if zoomed then
+			ns.Print(L["Zoom out while mounted"] .. ": " .. zoom .. ".")
+		end
 	end
 	-- Said only once the code has been entered: until then the line would give the tune away.
 	if tuneNote then

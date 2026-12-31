@@ -10295,3 +10295,715 @@ Test("where the file for the right click is not loaded yet, /pug status says wha
 	True(Printed("No errors recorded."))
 	Equal(0, #ns.GetProblems())
 end)
+
+---------------------------------------------------------------------------
+-- The toolbox: the camera moves out while the player is mounted (0.3.26)
+---------------------------------------------------------------------------
+-- The author's wish: "when i mount it should zoom the camera out 10 percent (let me adjust that
+-- in the options) once i dismount, it should zoom back in the difference, just a check box to
+-- enable this, and a slider for percent, a smooth zoom when mount and dismount".
+local Z = {}
+
+-- Logs in with the switch ticked (or with these settings of the profile on top of the bench's),
+-- and with this kept for the character from the session before, if anything.
+function Z.Login(settings, kept)
+	local profile = CopyTable(BENCH)
+	for key, value in pairs(settings or { mountZoom = true }) do
+		profile[key] = value
+	end
+	PugUnitFramesDB = { schema = 3, profiles = { Default = profile } }
+	if kept then
+		PugUnitFramesCharDB = { profile = "Default", mountZoom = kept }
+	end
+	return Login()
+end
+
+-- The same, and a little later: the camera has had its moment after the loading screen, which
+-- is when the addon first looks at it.
+function Z.Play(settings, kept)
+	local ns = Z.Login(settings, kept)
+	M.Advance(1.5)
+	M.Advance(0.5)
+	return ns
+end
+
+-- Lets time pass a frame at a time, sixty to the second.
+function Z.Wait(seconds)
+	for _ = 1, math.floor(seconds * 60 + 0.5) do
+		M.Advance(1 / 60)
+	end
+end
+
+-- The zooms asked of the game since `first`: how many, their sum, the largest and the smallest
+-- (out above nought), and when the first and the last were asked for.
+function Z.Zooms(first)
+	local calls = M.camera.calls
+	local sum, most, least = 0, -math.huge, math.huge
+	for index = first or 1, #calls do
+		sum = sum + calls[index].by
+		most, least = math.max(most, calls[index].by), math.min(least, calls[index].by)
+	end
+	local count = #calls - (first or 1) + 1
+	return count, sum, most, least, calls[first or 1] and calls[first or 1].at, calls[#calls] and calls[#calls].at
+end
+
+-- Nothing went wrong so far; if something did, the scenario fails with what it was.
+function Z.NoProblems(ns)
+	if #ns.GetProblems() > 0 then
+		error(ns.GetProblems()[1].text, 2)
+	end
+end
+
+function Z.Status()
+	I.Status()
+	for _, line in ipairs(M.printed) do
+		local found = line:match("Zoom out while mounted: (.*)")
+		if found then
+			return found
+		end
+	end
+end
+
+Test("mounting does nothing to the camera until the switch is ticked", function()
+	PugUnitFramesDB = {}
+	local ns = Login()
+	Equal(false, ns.db.mountZoom, "off as it starts")
+	Equal(10, ns.db.mountZoomPercent, "ten percent when it is ticked")
+	M.Advance(2)
+	M.Mount(true)
+	Z.Wait(2)
+	M.Mount(false)
+	Z.Wait(2)
+	Equal(0, #M.camera.calls, "the camera is left alone")
+	Equal(20, M.camera.distance)
+	Equal("off; not mounted; the camera is at 20.0; glides out 0, back 0 this session.", Z.Status())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("with the switch ticked, mounting glides the camera out by a tenth and dismounting glides it back", function()
+	local ns = Z.Play()
+	M.Advance(2)
+	Equal(0, #M.camera.calls, "nothing at login, on foot")
+	local mountedAt = M.now
+	M.Mount(true)
+	Z.Wait(0.5)
+	True(M.camera.distance > 20.6 and M.camera.distance < 21.4, "half a second on, half of the way: " .. M.camera.distance)
+	Z.Wait(0.6)
+	Near(22, M.camera.distance, "a tenth further away")
+	-- A glide: many small steps over a second, none of them back, slow at both ends.
+	local count, sum, most, least, first, last = Z.Zooms()
+	True(count >= 50, "a step a frame: " .. count)
+	Near(2, sum)
+	True(least > 0, "every one of them outward")
+	True(most < 0.06, "none of them a jump: " .. most)
+	True(M.camera.calls[1].by < most / 4 and M.camera.calls[count].by < most / 4, "it starts and ends gently")
+	True(first - mountedAt < 0.02, "begun with the mount")
+	True(last - mountedAt > 0.95 and last - mountedAt < 1.05, "and a second long: " .. (last - mountedAt))
+	-- What was put on the camera, and from where, is kept for the character.
+	Near(2, PugUnitFramesCharDB.mountZoom.out)
+	Near(20, PugUnitFramesCharDB.mountZoom.from)
+	Equal("on, 10%; mounted; out by 2.0 from 20.0; the camera is at 22.0; glides out 1, back 0 this session.", Z.Status())
+	-- On the mount it is left alone.
+	Z.Wait(5)
+	Equal(count, #M.camera.calls)
+
+	local before = #M.camera.calls
+	local dismountedAt = M.now
+	M.Mount(false)
+	Z.Wait(0.5)
+	True(M.camera.distance > 20.6 and M.camera.distance < 21.4, "half of the way back: " .. M.camera.distance)
+	Z.Wait(0.6)
+	Near(20, M.camera.distance, "back where it was")
+	count, sum, most, least, first, last = Z.Zooms(before + 1)
+	True(count >= 50, "a glide back as well: " .. count)
+	Near(-2, sum)
+	True(most < 0, "every step inward")
+	True(least > -0.06, "and none a jump: " .. least)
+	True(last - dismountedAt > 0.95 and last - dismountedAt < 1.05)
+	Equal(0, PugUnitFramesCharDB.mountZoom.out, "nothing is owed any more")
+	Equal(nil, PugUnitFramesCharDB.mountZoom.from)
+	Equal("on, 10%; not mounted; the camera is at 20.0; at the last dismount 2.0 of the 2.0 put on it was still there; glides out 1, back 1 this session.", Z.Status())
+
+	-- And again, as often as the player mounts: it does not creep.
+	for round = 1, 4 do
+		M.Mount(true)
+		Z.Wait(1.2)
+		Near(22, M.camera.distance, "out, round " .. round)
+		M.Mount(false)
+		Z.Wait(1.2)
+		Near(20, M.camera.distance, "back, round " .. round)
+	end
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.blocked)
+end)
+
+Test("the percent set for the mount decides how far the camera goes", function()
+	local ns = Z.Play({ mountZoom = true, mountZoomPercent = 25 })
+	M.Mount(true)
+	Z.Wait(1.2)
+	Near(25, M.camera.distance, "a quarter of twenty on top")
+	Equal("on, 25%; mounted; out by 5.0 from 20.0; the camera is at 25.0; glides out 1, back 0 this session.", Z.Status())
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(20, M.camera.distance)
+	-- It is a share of how far away the camera is at the moment of mounting.
+	M.camera.distance = 8
+	ns.db.mountZoomPercent = 50
+	M.Mount(true)
+	Z.Wait(1.2)
+	Near(12, M.camera.distance)
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(8, M.camera.distance)
+	ns.db.mountZoomPercent = 1
+	M.Mount(true)
+	Z.Wait(1.2)
+	Near(8.08, M.camera.distance)
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(8, M.camera.distance)
+	-- A camera inside the head has nothing to take a share of.
+	M.camera.distance = 0
+	local before = #M.camera.calls
+	M.Mount(true)
+	Z.Wait(1.2)
+	M.Mount(false)
+	Z.Wait(1.2)
+	Equal(before, #M.camera.calls)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a camera at its farthest stays there on a mount and comes no closer afterwards", function()
+	local ns = Z.Play()
+	M.camera.distance = 39
+	M.Mount(true)
+	Z.Wait(0.5)
+	False(Z.Status():find("nearer than that", 1, true), "on its way, nothing is said yet")
+	Z.Wait(0.7)
+	Equal(39, M.camera.distance, "the game lets it no further")
+	-- From the saddle that looks like a zoom that does nothing, so /pug status says what it is.
+	Equal("on, 10%; mounted; out by 3.9 from 39.0; the camera is nearer than that: at its farthest the game lets it no further (its own setting Max Camera Distance), or it was pulled in by hand; the camera is at 39.0; glides out 1, back 0 this session.", Z.Status())
+	M.Mount(false)
+	Z.Wait(1.2)
+	Equal(39, M.camera.distance, "nothing was put on it, so nothing is taken off")
+	Equal(0, PugUnitFramesCharDB.mountZoom.out)
+	Equal("on, 10%; not mounted; the camera is at 39.0; at the last dismount 0.0 of the 3.9 put on it was still there; glides out 1, back 0 this session.", Z.Status())
+	-- Nearly at its farthest: out as far as it goes, and back by that much.
+	M.camera.distance = 38
+	M.Mount(true)
+	Z.Wait(1.2)
+	Equal(39, M.camera.distance)
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(38, M.camera.distance, "by the one it moved, not by the 3.8 asked for")
+	-- The percent lowered on a mount that is held at the farthest: the camera comes in by what
+	-- it really is out beyond the new share, and no more.
+	M.Mount(true)
+	Z.Wait(1.2)
+	Equal(39, M.camera.distance, "3.8 asked for, one of it there")
+	ns.db.mountZoomPercent = 2
+	ns.Refresh()
+	Z.Wait(1.2)
+	Near(38.76, M.camera.distance, "0.76 is to stay on it")
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(38, M.camera.distance)
+	ns.db.mountZoomPercent = 10
+	-- Round after round, a player at the farthest keeps the distance they chose.
+	M.camera.distance = 39
+	for _ = 1, 3 do
+		M.Mount(true)
+		Z.Wait(1.2)
+		M.Mount(false)
+		Z.Wait(1.2)
+	end
+	Equal(39, M.camera.distance)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a hand on the wheel while mounted is respected when the camera comes back", function()
+	local ns = Z.Play()
+	-- Pulled in further than it was before the mount: it stays where the player put it.
+	M.Mount(true)
+	Z.Wait(1.2)
+	M.camera.distance = 15
+	local before = #M.camera.calls
+	M.Mount(false)
+	Z.Wait(1.2)
+	Equal(15, M.camera.distance)
+	Equal(before, #M.camera.calls, "not a step")
+	Equal(nil, PugUnitFramesCharDB.mountZoom.from, "and nothing is owed")
+	-- Pulled in a little: back to where it was before the mount, and no closer.
+	M.camera.distance = 20
+	M.Mount(true)
+	Z.Wait(1.2)
+	Near(22, M.camera.distance)
+	M.camera.distance = 21
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(20, M.camera.distance)
+	-- Pushed out further: what the mount put on comes off, the player's own stays.
+	M.Mount(true)
+	Z.Wait(1.2)
+	Near(22, M.camera.distance)
+	M.camera.distance = 30
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(28, M.camera.distance)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("dismounting half way out, or mounting half way back, loses nothing of the mount zoom", function()
+	local ns = Z.Play()
+	M.Mount(true)
+	Z.Wait(0.5)
+	local half = M.camera.distance
+	True(half > 20.6 and half < 21.4)
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(20, M.camera.distance, "what was done is undone")
+	Equal(0, PugUnitFramesCharDB.mountZoom.out)
+
+	M.Mount(true)
+	Z.Wait(1.2)
+	Near(22, M.camera.distance)
+	M.Mount(false)
+	Z.Wait(0.5)
+	True(M.camera.distance > 20.6 and M.camera.distance < 21.4)
+	M.Mount(true)
+	Z.Wait(1.2)
+	Near(22, M.camera.distance, "a tenth of the twenty it started from, not of where it was caught")
+	Near(20, PugUnitFramesCharDB.mountZoom.from)
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(20, M.camera.distance)
+	-- The game says "mounted" again while the camera is on its way: the glide is not begun anew.
+	M.Mount(true)
+	Z.Wait(0.5)
+	local calls = #M.camera.calls
+	M.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+	ns.Refresh()
+	Z.Wait(0.55)
+	Near(22, M.camera.distance, "there in its second, not in a second from the event")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a reload on a mount keeps what the mount zoom owes, and so does a logout", function()
+	-- A reload while mounted: the camera is out by two and the character's file says so.
+	M.camera.distance = 22
+	M.mounted = true
+	local ns = Z.Login(nil, { out = 2, from = 20 })
+	M.Advance(0.5)
+	M.Advance(2)
+	Equal(0, #M.camera.calls, "still mounted: nothing to do")
+	Equal(22, M.camera.distance)
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(20, M.camera.distance, "and off it comes at the dismount")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("logged out on a mount and back on foot: the mount zoom is taken off once the camera has settled", function()
+	M.camera.distance = 22
+	local ns = Z.Login(nil, { out = 2, from = 20 })
+	Z.Wait(0.9)
+	Equal(0, #M.camera.calls, "the camera is given a moment after a loading screen")
+	Z.Wait(1.3)
+	Near(20, M.camera.distance)
+	Equal(0, PugUnitFramesCharDB.mountZoom.out)
+	Equal(nil, PugUnitFramesCharDB.mountZoom.from)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("logging in on a mount with nothing owed moves the camera out after a moment", function()
+	M.mounted = true
+	local ns = Z.Login()
+	Z.Wait(0.9)
+	Equal(0, #M.camera.calls)
+	Z.Wait(1.3)
+	Near(22, M.camera.distance)
+	-- A later loading screen on the same mount changes nothing.
+	local calls = #M.camera.calls
+	M.Fire("PLAYER_ENTERING_WORLD")
+	Z.Wait(2)
+	Equal(calls, #M.camera.calls)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a mount announced while the loading screen is still up is not measured until the camera stands", function()
+	-- A character that logs in mounted: the game may say "mounted" before it has put the camera
+	-- where it keeps it, and a tenth of a wrong distance would be the wrong tenth.
+	M.mounted = true
+	M.camera.distance = 5
+	local ns = Z.Login()
+	M.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+	Z.Wait(0.5)
+	Equal(0, #M.camera.calls, "not a step on a camera that is not in place yet")
+	M.camera.distance = 20
+	Z.Wait(0.4)
+	Equal(0, #M.camera.calls)
+	Z.Wait(1.3)
+	Near(22, M.camera.distance, "a tenth of where the game put it")
+	Near(20, PugUnitFramesCharDB.mountZoom.from)
+	-- The same after a loading screen in the middle of play.
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(20, M.camera.distance)
+	M.Fire("PLAYER_ENTERING_WORLD")
+	M.camera.distance = 5
+	M.Mount(true)
+	Z.Wait(0.5)
+	Equal(5, M.camera.distance)
+	M.camera.distance = 20
+	Z.Wait(1.8)
+	Near(22, M.camera.distance)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("what the character's file says of the mount zoom is not believed blindly", function()
+	for _, kept in ipairs({
+		{ out = "far", from = 20 }, { out = 2 }, { out = 2, from = -3 }, { out = 1e9, from = 20 }, { out = -2, from = 20 },
+		{ out = 0 / 0, from = 20 }, { out = 2, from = 0 / 0 }, "nonsense", { from = 20 },
+	}) do
+		M.camera.distance, M.camera.calls = 22, {}
+		local ns = Z.Login(nil, kept)
+		Z.Wait(2.5)
+		Equal(0, #M.camera.calls, "nothing is owed by a file like that")
+		Equal(22, M.camera.distance)
+		Equal(0, PugUnitFramesCharDB.mountZoom.out)
+		Equal(nil, PugUnitFramesCharDB.mountZoom.from)
+		Equal(0, #ns.GetProblems())
+		-- The next login starts over (this one's frames are still there: they get no more events).
+		for _, frame in ipairs(M.frames) do
+			frame.events, frame.scripts = {}, {}
+		end
+		M.timers = {}
+	end
+end)
+
+Test("the switch and the percent of the mount zoom are followed at once on a mount", function()
+	local ns = Z.Play()
+	M.Mount(true)
+	Z.Wait(1.2)
+	Near(22, M.camera.distance)
+	ns.db.mountZoom = false
+	ns.Refresh()
+	Z.Wait(1.2)
+	Near(20, M.camera.distance, "unticked: back at once")
+	ns.db.mountZoom = true
+	ns.Refresh()
+	Z.Wait(1.2)
+	Near(22, M.camera.distance, "ticked: out at once")
+	ns.db.mountZoomPercent = 20
+	ns.Refresh()
+	Z.Wait(1.2)
+	Near(24, M.camera.distance, "a share of where it was before the mount")
+	ns.db.mountZoomPercent = 5
+	ns.Refresh()
+	Z.Wait(1.2)
+	Near(21, M.camera.distance)
+	-- /pug reset all puts every setting back, this one too.
+	SlashCmdList.PUGUNITFRAMES("reset all")
+	False(ns.db.mountZoom)
+	Z.Wait(1.2)
+	Near(20, M.camera.distance)
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(20, M.camera.distance)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the camera is moved for a mount in a fight as well", function()
+	local ns = Z.Play()
+	M.Mount(true)
+	Z.Wait(1.2)
+	M.SetCombat(true)
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(20, M.camera.distance, "knocked off the mount: the camera comes back")
+	Equal(0, #M.blocked)
+	M.SetCombat(false)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a game that does not say how far away the camera is: the mount zoom takes fifteen for it", function()
+	GetCameraZoom = nil
+	local ns = Z.Play()
+	M.Mount(true)
+	Z.Wait(1.2)
+	Near(21.5, M.camera.distance, "a tenth of fifteen")
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(20, M.camera.distance, "and the same off again")
+	Equal("on, 10%; not mounted; the game does not say here how far away the camera is, so 15 is taken for it; at the last dismount 1.5 of the 1.5 put on it was still there; glides out 1, back 1 this session.", Z.Status())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a game that answers nothing for the camera's distance is one that does not say it, for the mount zoom", function()
+	GetCameraZoom = function() return nil end
+	local ns = Z.Play()
+	M.Mount(true)
+	Z.Wait(1.2)
+	Near(21.5, M.camera.distance)
+	M.Mount(false)
+	Z.Wait(1.2)
+	Near(20, M.camera.distance)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a game without the zoom leaves the mount zoom idle, and /pug status says so", function()
+	CameraZoomOut = nil
+	local ns = Z.Play()
+	M.Mount(true)
+	Z.Wait(1.2)
+	ns.Refresh()
+	M.Mount(false)
+	Z.Wait(1.2)
+	Equal(0, #M.camera.calls)
+	Equal("the game has no way here for an addon to zoom the camera.", Z.Status())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a game that cannot be asked about a mount leaves the mount zoom idle, and /pug status says so", function()
+	IsMounted = nil
+	local ns = Z.Play()
+	M.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+	Z.Wait(2.5)
+	ns.Refresh()
+	Equal(0, #M.camera.calls)
+	Equal("the game cannot be asked here whether you are mounted.", Z.Status())
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a zoom that raises an error is reported once and ends the mount zoom for the session", function()
+	local ns = Z.Play()
+	M.camera.fails = true
+	M.Mount(true)
+	Z.Wait(1.2)
+	Equal(1, #ns.GetProblems(), "said once")
+	Equal(1, ns.GetProblems()[1].count, "not once a frame")
+	True(ns.GetProblems()[1].text:find("the camera cannot be moved", 1, true))
+	Equal(1, #M.luaErrors, "and handed to the game's own handler")
+	True(Z.Status():find("stopped for this session: an error, which is on record below", 1, true))
+	M.luaErrors = {} -- expected in this scenario
+	-- Nothing more is asked of the camera, whatever happens.
+	M.camera.fails = false
+	M.Mount(false)
+	Z.Wait(1.2)
+	M.Mount(true)
+	ns.Refresh()
+	Z.Wait(1.2)
+	Equal(0, #M.camera.calls)
+	Equal(1, #ns.GetProblems())
+end)
+
+Test("a zoom the game refuses is asked for once, not every frame, and ends the mount zoom for the session", function()
+	local ns = Z.Play()
+	M.camera.refused = true
+	M.Mount(true)
+	Z.Wait(1.2)
+	Equal(1, #M.blocked, "one call refused, and no more asked")
+	Equal(20, M.camera.distance)
+	Equal(1, #ns.GetProblems())
+	True(ns.GetProblems()[1].text:find("The game refused to let Pug Unit Frames call", 1, true))
+	True(Z.Status():find("stopped for this session: the game refused to let an addon zoom the camera", 1, true))
+	Equal(0, PugUnitFramesCharDB.mountZoom.out, "nothing was moved, so nothing is owed")
+	M.camera.refused = false
+	M.Mount(false)
+	Z.Wait(1.2)
+	Equal(0, #M.camera.calls)
+	-- A refusal of something else, while the camera is at rest, is none of the zoom's business.
+end)
+
+Test("a refusal that has nothing to do with the camera leaves the mount zoom alone", function()
+	local ns = Z.Play()
+	M.Fire("ADDON_ACTION_BLOCKED", "PugUnitFrames", "Frame:SetPoint()")
+	M.Fire("ADDON_ACTION_FORBIDDEN", "SomeoneElse", "UNKNOWN()")
+	M.Mount(true)
+	Z.Wait(0.5)
+	M.Fire("ADDON_ACTION_FORBIDDEN", "SomeoneElse", "UNKNOWN()")
+	Z.Wait(0.7)
+	Near(22, M.camera.distance, "another addon's refusal in the middle of the glide is not ours")
+	False(Z.Status():find("stopped", 1, true))
+end)
+
+Test("the options have a Toolbox page with the mount zoom's switch and a slider for its percent", function()
+	local ns = Z.Play({})
+	local category = ns.Options.toolboxCategory
+	True(category, "a page of its own")
+	Equal("Toolbox", category.name)
+	Equal(ns.Options.category, category.parent, "under the addon's own, as the frames' page is")
+	Settings.OpenToCategory(category:GetID())
+	local page = ns.Options.pages.toolbox
+	True(page.panel:IsShown())
+	Z.NoProblems(ns)
+	Equal("Zoom out while mounted, Zoom out by", table.concat({ page.mountZoom.Text:GetText(), page.mountZoomPercent.regions[1]:GetText() }, ", "))
+	Equal("The camera glides out when you mount and back in by the same amount when you dismount. A camera that is already as far out as the game allows stays where it is (the game's setting: Max Camera Distance).", page.note:GetText())
+
+	-- The switch, and under it the slider that belongs to it.
+	local box = page.mountZoom
+	Equal("Camera", page.panel.regions[2]:GetText(), "under a heading of what they are about")
+	True(box.anchors[1][5] > page.mountZoomPercent.anchors[1][5], "the switch first")
+	True(page.mountZoomPercent.anchors[1][5] > page.note.anchors[1][5], "the note last")
+	False(box:GetChecked(), "unticked as it starts")
+	box:SetChecked(true)
+	box:Click()
+	True(ns.db.mountZoom)
+
+	-- The slider: the game's own, from one to fifty in ones, with the value after it.
+	local slider = page.mountZoomPercent.slider
+	True(slider, "a slider")
+	Equal("1 50", table.concat({ slider.Slider:GetMinMaxValues() }, " "))
+	Equal(1, slider.Slider:GetValueStep())
+	Equal(10, slider.Slider:GetValue())
+	True(slider.RightText:IsShown())
+	Equal("10%", slider.RightText:GetText())
+	-- Its steppers, one percent a click.
+	slider.Forward:Click()
+	Equal(11, ns.db.mountZoomPercent)
+	Equal("11%", slider.RightText:GetText())
+	slider.Back:Click()
+	slider.Back:Click()
+	Equal(9, ns.db.mountZoomPercent)
+	-- Dragged: onto a whole percent, and never past the ends.
+	M.Drag(slider.Slider, 25.4)
+	Equal(25, ns.db.mountZoomPercent)
+	Equal("25%", slider.RightText:GetText())
+	slider.Slider:SetValue(30.6)
+	Equal(31, ns.db.mountZoomPercent, "a place between two steps counts as the nearer one")
+	Equal("31%", slider.RightText:GetText())
+	M.Drag(slider.Slider, 500)
+	Equal(50, ns.db.mountZoomPercent)
+	M.Drag(slider.Slider, -3)
+	Equal(1, ns.db.mountZoomPercent)
+	Equal("1%", slider.RightText:GetText())
+
+	-- On a mount the camera follows the slider, so the percent can be chosen by eye.
+	M.Mount(true)
+	Z.Wait(1.2)
+	Near(20.2, M.camera.distance)
+	M.Drag(slider.Slider, 10)
+	Z.Wait(1.2)
+	Near(22, M.camera.distance)
+	box:SetChecked(false)
+	box:Click()
+	Z.Wait(1.2)
+	Near(20, M.camera.distance, "and unticking brings it back")
+
+	-- Settings that change elsewhere (another profile) show on the page.
+	ns.db.mountZoomPercent, ns.db.mountZoom = 40, true
+	ns.Options.Sync()
+	Equal(40, slider.Slider:GetValue())
+	Equal("40%", slider.RightText:GetText())
+	True(box:GetChecked())
+	Equal(40, ns.db.mountZoomPercent, "showing a value does not set it")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("a game without the slider with steppers gets - and + for the mount zoom's percent", function()
+	MinimalSliderWithSteppersMixin = nil
+	local ns = Z.Play({})
+	Settings.OpenToCategory(ns.Options.toolboxCategory:GetID())
+	local row = ns.Options.pages.toolbox.mountZoomPercent
+	Equal(nil, row.slider)
+	Equal("Zoom out by", row.regions[1]:GetText())
+	Equal("10%", row.regions[2]:GetText())
+	row.children[2]:Click()
+	Equal(11, ns.db.mountZoomPercent)
+	Equal("11%", row.regions[2]:GetText())
+	row.children[1]:Click()
+	row.children[1]:Click()
+	Equal(9, ns.db.mountZoomPercent)
+	ns.db.mountZoomPercent = 50
+	row.children[2]:Click()
+	Equal(50, ns.db.mountZoomPercent, "no further than fifty")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the mount zoom's settings travel with a profile and are checked like the others", function()
+	local ns = Z.Play({ mountZoom = true, mountZoomPercent = 35 })
+	local carried = ns.Profiles.Import(ns.Profiles.Export(ns.db))
+	True(carried.mountZoom)
+	Equal(35, carried.mountZoomPercent)
+	local packed = C_EncodingUtil.EncodeBase64(C_EncodingUtil.CompressString(C_EncodingUtil.SerializeCBOR({
+		mountZoom = "yes", mountZoomPercent = 500,
+	})))
+	local odd = ns.Profiles.Import("PUGUF2:" .. packed)
+	Equal(false, odd.mountZoom)
+	Equal(10, odd.mountZoomPercent)
+	-- Settings from before there was a toolbox come in with it switched off.
+	local older = ns.Profiles.Import("PUGUF2:" .. C_EncodingUtil.EncodeBase64(C_EncodingUtil.CompressString(C_EncodingUtil.SerializeCBOR({ theme = "night" }))))
+	Equal("night", older.theme)
+	Equal(false, older.mountZoom)
+	Equal(10, older.mountZoomPercent)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("where the toolbox's file is not loaded yet, the mount zoom's page and /pug status say what to do", function()
+	-- The game learns of a new file only when it is started: an update in the middle of a
+	-- session leaves this one out until then, with every other file already the new one.
+	Player()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = CopyTable(BENCH) } }
+	local ns = {}
+	for _, path in ipairs(ADDON_LUA_FILES) do
+		if not path:find("Toolbox.lua", 1, true) then
+			local chunk = assert(loadstring(ReadFile(path), "@" .. path))
+			chunk("PugUnitFrames", ns)
+		end
+	end
+	Equal(nil, ns.Toolbox)
+	M.Fire("ADDON_LOADED", "PugUnitFrames")
+	M.Fire("PLAYER_LOGIN")
+	M.Fire("PLAYER_ENTERING_WORLD")
+	M.UpdateUnitWatch()
+	ns.Refresh()
+	M.Mount(true)
+	Z.Wait(2.5)
+	Equal(0, #M.camera.calls)
+	Equal("not loaded: close the game completely and start it again.", Z.Status())
+	Settings.OpenToCategory(ns.Options.toolboxCategory:GetID())
+	local page = ns.Options.pages.toolbox
+	Equal("not loaded: close the game completely and start it again", page.missing:GetText())
+	Equal(nil, page.mountZoom, "and no controls that would do nothing")
+	ns.Options.Sync()
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("any mix of mounting, dismounting, ticking and sliding leaves the camera where it began once the player is on foot", function()
+	local ns = Z.Play()
+	local seed = 20261231
+	local function Random(n)
+		seed = (seed * 1103515245 + 12345) % 2147483648
+		return seed % n + 1
+	end
+	for round = 1, 40 do
+		for _ = 1, 12 do
+			local what = Random(6)
+			if what == 1 then
+				M.Mount(true)
+			elseif what == 2 then
+				M.Mount(false)
+			elseif what == 3 then
+				ns.db.mountZoom = not ns.db.mountZoom
+				ns.Refresh()
+			elseif what == 4 then
+				ns.db.mountZoomPercent = Random(50)
+				ns.Refresh()
+			elseif what == 5 then
+				M.Fire("PLAYER_ENTERING_WORLD")
+			end
+			-- A while, short or long, in frames of uneven length.
+			for _ = 1, Random(50) do
+				M.Advance(Random(40) / 1000)
+			end
+		end
+		M.Mount(false)
+		Z.Wait(2.5)
+		Near(20, M.camera.distance, "round " .. round)
+		Equal(0, PugUnitFramesCharDB.mountZoom.out, "round " .. round .. ": nothing owed")
+		if #ns.GetProblems() > 0 then
+			error("round " .. round .. ": " .. ns.GetProblems()[1].text)
+		end
+	end
+	Equal(0, #M.blocked)
+end)

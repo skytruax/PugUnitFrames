@@ -74,6 +74,11 @@ local M = {
 	loadedAddOns = {},     -- [name] = true: another addon that is loaded
 	addOnVersions = {},    -- [name] = the version that addon's .toc gives
 	keysDown = {},         -- [key] = true: a key or controller button held down (M.KeyDown, M.KeyUp)
+	mounted = false,       -- the player sits on a mount (M.Mount)
+	-- The camera: how far away it is, how far the game lets it, every zoom it was asked for
+	-- ({ by =, at = }, out above nought), and what can be wrong with it: `refused`, the game
+	-- refuses an addon's zoom with its event and does nothing; `fails`, a zoom raises an error.
+	camera = { distance = 20, farthest = 39, calls = {}, refused = false, fails = false },
 	padLabels = false,     -- how the controller in use is lettered: "Letters", "Shapes" or "Reverse" (Nintendo); false without one
 	padBlind = false,      -- the game answers no for every controller button asked about as a key (IsKeyDown)
 	padMisnamed = false,   -- the game's numbers do not lead back to the names it gave them
@@ -1845,7 +1850,96 @@ function EditBox:SetFocus() self.focused = true end
 function EditBox:ClearFocus() self.focused = false end
 function EditBox:HighlightText() self.highlighted = true end
 
-local CLASSES = { Frame = Frame, StatusBar = StatusBar, Cooldown = Cooldown, Button = Button, CheckButton = CheckButton, EditBox = EditBox }
+-- Slider --------------------------------------------------------------------
+-- A value between two ends. Setting one outside them brings it inside; a value that changes runs
+-- OnValueChanged, the same value again does not.
+local Slider = {}
+Inherit(Slider, Frame)
+function Slider:SetMinMaxValues(low, high)
+	Plain("SetMinMaxValues", low, high)
+	assert(type(low) == "number" and type(high) == "number" and low <= high, "SetMinMaxValues needs two numbers in order")
+	self.low, self.high = low, high
+end
+function Slider:GetMinMaxValues() return self.low, self.high end
+function Slider:SetValueStep(step)
+	Plain("SetValueStep", step)
+	assert(type(step) == "number" and step > 0, "SetValueStep needs a number above nought")
+	self.step = step
+end
+function Slider:GetValueStep() return self.step end
+function Slider:SetObeyStepOnDrag(obey) self.obeyStep = obey and true or false end
+function Slider:GetValue() return self.value end
+function Slider:SetValue(value, byHand)
+	Plain("Slider:SetValue", value)
+	assert(type(value) == "number", "Slider:SetValue needs a number")
+	assert(self.low and self.high, "a slider is given its ends before a value")
+	value = math.max(self.low, math.min(self.high, value))
+	if value ~= self.value then
+		self.value = value
+		if self.scripts.OnValueChanged then
+			self.scripts.OnValueChanged(self, value, byHand and true or false)
+		end
+	end
+end
+function Slider:SetEnabled(enabled) self.enabled = enabled and true or false end
+function Slider:IsEnabled() return self.enabled ~= false end
+
+-- The thumb pulled to a place by the player: onto a step where the slider keeps to its steps
+-- while it is dragged, and wherever the pointer is where it does not.
+function M.Drag(slider, value)
+	if slider.obeyStep and slider.step then
+		value = slider.low + math.floor((value - slider.low) / slider.step + 0.5) * slider.step
+	end
+	slider:SetValue(value, true)
+end
+
+-- The game's slider with a stepper at each end, as its own settings window has them
+-- (Blizzard_SharedXML/Shared/Slider/MinimalSlider.xml and .lua): the frame holds the slider
+-- itself, a button back and one forward, and five texts that a formatter each can fill and show.
+-- What changes is announced to whoever registered for it, called with the one who registered
+-- first and the value after.
+MinimalSliderWithSteppersMixin = {
+	Event = { OnValueChanged = "OnValueChanged", OnInteractStart = "OnInteractStart", OnInteractEnd = "OnInteractEnd" },
+	Label = { Left = 1, Right = 2, Top = 3, Min = 4, Max = 5 },
+}
+local SteppedSlider = {}
+function SteppedSlider:Init(value, minValue, maxValue, steps, formatters)
+	assert(type(steps) == "number" and steps > 0, "a slider needs a number of steps")
+	self.Slider:SetMinMaxValues(minValue, maxValue)
+	self.Slider:SetValueStep((maxValue - minValue) / steps)
+	self.Slider:SetValue(value)
+	self.formatters = formatters
+	self:FormatValue(value)
+	self.Slider:SetScript("OnValueChanged", function(_, now)
+		self:FormatValue(now)
+		for owner, fn in pairs(self.callbacks.OnValueChanged or {}) do
+			fn(owner, now)
+		end
+	end)
+end
+function SteppedSlider:FormatValue(value)
+	for label, formatter in pairs(self.formatters or {}) do
+		local text = self.Labels[label]
+		if text then
+			text:SetText(formatter(value))
+			text:Show()
+		end
+	end
+end
+function SteppedSlider:RegisterCallback(event, fn, owner)
+	assert(type(event) == "string", "CallbackRegistryMixin::RegisterCallback 'event' requires string type.")
+	assert(MinimalSliderWithSteppersMixin.Event[event], "this slider announces no '" .. event .. "'")
+	assert(type(fn) == "function", "CallbackRegistryMixin::RegisterCallback 'func' requires function type.")
+	assert(type(owner) ~= "number", "CallbackRegistryMixin:RegisterCallback 'owner' as number is reserved internally.")
+	assert(owner ~= nil, "this model wants to know who registers")
+	self.callbacks[event] = self.callbacks[event] or {}
+	self.callbacks[event][owner] = fn
+	return owner
+end
+function SteppedSlider:SetValue(value) self.Slider:SetValue(value) end
+function SteppedSlider:SetEnabled(enabled) self.Slider:SetEnabled(enabled) end
+
+local CLASSES = { Frame = Frame, StatusBar = StatusBar, Cooldown = Cooldown, Button = Button, CheckButton = CheckButton, EditBox = EditBox, Slider = Slider }
 
 ---------------------------------------------------------------------------
 -- Templates and CreateFrame
@@ -1984,8 +2078,29 @@ function CreateFrame(kind, name, parent, template)
 			or template == "SecureUnitButtonTemplate" or template == "SecureGroupHeaderTemplate"
 			or template == "SecureGroupPetHeaderTemplate"
 			or template == "DisableUntrustedLayoutScriptsTemplate"
+			or (template == "MinimalSliderWithSteppersTemplate" and MinimalSliderWithSteppersMixin ~= nil)
 			or template == "SecureActionButtonTemplate" or M.templateScripts[template],
 			"this model has no template '" .. tostring(template) .. "'")
+		if template == "MinimalSliderWithSteppersTemplate" then
+			assert(kind == "Frame", "the slider with steppers is a frame that holds a slider")
+			for key, method in pairs(SteppedSlider) do
+				frame[key] = method
+			end
+			frame.callbacks = {}
+			frame.width, frame.height = 250, 40
+			frame.Slider = CreateFrame("Slider", nil, frame)
+			frame.Slider.obeyStep = true
+			frame.Back = CreateFrame("Button", nil, frame)
+			frame.Forward = CreateFrame("Button", nil, frame)
+			frame.Back:SetScript("OnClick", function() frame.Slider:SetValue(frame.Slider:GetValue() - frame.Slider:GetValueStep(), true) end)
+			frame.Forward:SetScript("OnClick", function() frame.Slider:SetValue(frame.Slider:GetValue() + frame.Slider:GetValueStep(), true) end)
+			frame.Labels = {}
+			for index, key in ipairs({ "LeftText", "RightText", "TopText", "MinText", "MaxText" }) do
+				local text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+				text:Hide()
+				frame[key], frame.Labels[index] = text, text
+			end
+		end
 		-- The game's template for a frame of an addon's that is to be pinned to something that
 		-- runs no layout scripts: it runs none itself (Blizzard_SharedXMLBase/ForbiddenAspectTemplates.xml).
 		if template == "DisableUntrustedLayoutScriptsTemplate" then
@@ -3633,6 +3748,39 @@ GameTooltip = {
 	Hide = function() M.tooltip = {} end,
 }
 function GameTooltip_SetDefaultAnchor(tooltip, owner) M.tooltip = { owner = owner } end
+
+-- The camera and the mount ---------------------------------------------------
+MAX_FOLLOW_DIST = "Max Camera Distance" -- the game's name for its setting of the farthest the camera goes
+-- Whether the player is mounted is plain (PlayerScriptDocumentation.lua); the game says so with
+-- an event when it changes.
+function IsMounted() return M.mounted and true or false end
+function M.Mount(mounted)
+	M.mounted = mounted and true or false
+	M.Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+end
+
+-- How far away the camera is, and the two calls that move it: by an amount, never past the ends.
+-- A zoom the game refuses does nothing and is announced with its event, in the middle of the call.
+function GetCameraZoom() return M.camera.distance end
+local function Zoom(name, direction, amount)
+	Plain(name, amount)
+	if type(amount) ~= "number" or amount ~= amount or amount < 0 then
+		error(("bad argument #1 to '%s' (a number of nought or more expected)"):format(name), 3)
+	end
+	local camera = M.camera
+	if camera.fails then
+		error("the camera cannot be moved", 3)
+	end
+	if camera.refused then
+		M.blocked[#M.blocked + 1] = name
+		M.Fire("ADDON_ACTION_FORBIDDEN", "PugUnitFrames", "UNKNOWN()")
+		return
+	end
+	camera.distance = math.max(0, math.min(camera.farthest, camera.distance + direction * amount))
+	camera.calls[#camera.calls + 1] = { by = direction * amount, at = M.now }
+end
+function CameraZoomOut(amount) Zoom("CameraZoomOut", 1, amount) end
+function CameraZoomIn(amount) Zoom("CameraZoomIn", -1, amount) end
 
 Settings = {
 	RegisterCanvasLayoutCategory = function(panel, name)

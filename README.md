@@ -180,6 +180,10 @@ which is for when your own are on the player frame.
 Frames are protected by the game while you fight: they can be moved, sized, switched on and off only
 out of combat. A change made in a fight is kept and happens when the fight ends.
 
+The options have a third page, **Toolbox**, for small helpers that are not about unit frames. So
+far it holds one: the camera glides out by a percent of your choosing while you are mounted, and
+back when you dismount. It starts switched off.
+
 ## How it is built
 
 On this client much of what a unit frame shows reaches an addon **sealed**: the game hands over a

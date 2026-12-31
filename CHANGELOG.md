@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.26
+
+New:
+
+- **A toolbox, and in it: the camera zooms out while you are mounted.** The options have a new page, Toolbox (Options > AddOns > Pug Unit Frames > Toolbox), for small helpers that are not about unit frames. The first one: tick "Zoom out while mounted" and the camera glides out when you mount and back in by the same amount when you dismount, a second each way. "Zoom out by" is a slider from 1% to 50% of how far away the camera is; it starts at 10%. It starts switched off.
+- While you sit on a mount the camera follows the slider, so you can choose the percent by eye.
+
+Good to know:
+
+- A camera that is already as far out as the game allows cannot go further, so mounting changes nothing there. How far that is, is the game's own setting "Max Camera Distance" (Options > Controls), which starts at its lowest: raise it, or play a notch closer than the farthest, and the mount zoom has room.
+- After a dismount the camera never ends closer than it was before you mounted. If you pull it in yourself while riding, it stays where you put it; if you push it out, your own part stays.
+- Logging out or reloading on a mount loses nothing: what the camera is owed is kept for the character.
+- Forms that only travel fast (a druid's, a shaman's) are not mounts to the game and do not count.
+- `/pug status` has a line "Zoom out while mounted": whether it is on, whether the game says you are mounted, how far the camera is and how far it was moved. That is the line to send if it does not behave.
+- If you update while the game is running, the toolbox is not there until the game has been closed and started again (a new file is only found then); its page says so.
+
 ## v0.3.25
 
 Asked for by a player:
