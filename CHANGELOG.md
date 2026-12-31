@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.25
+
+Asked for by a player:
+
+- **Both numbers can be written "Percent / maximum".** A new style for the health number and for the power number: "87% / 1234K", the share that is left and the whole it is a share of. It comes right after "Short / maximum" as you click through the styles (Options > Frames > Text and portrait > Health text, Power text).
+- **The power number can be as large as the health number.** It is written two sizes smaller, because it sits on the power bar, which is much lower than the health bar. A player found the two sizes side by side distracting, so each frame now has a switch: "Power text as large as health text" (Options > Frames > Text and portrait). It starts switched off, and a frame that leaves it off looks as it did.
+
+Good to know:
+
+- A power bar holds a number smaller than the bar is high. The player's and the target's power bars start 12 high, which holds the large number at the text size the addon starts with (11). On a lower bar, or with a larger text size, the large number stands beside the level instead; to have it on the bar, make the bar taller (Options > Frames > Bars > Power bar height).
+- "Percent and short" from 0.3.24 stays.
+
 ## v0.3.24
 
 Asked for by a player:

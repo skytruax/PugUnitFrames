@@ -20,7 +20,10 @@ local ADDON, ns = ...
 -- and otherwise where the level would be written.
 --
 -- The power number sits on the power bar when the bar is tall enough to hold it, and beside the
--- level or under the health number when it is not.
+-- level or under the health number when it is not. It is set two sizes smaller than the health
+-- number, to go on a bar much lower than the health bar; for those who ask for it (the setting
+-- powerLarge, since 0.3.25: a player found the two sizes side by side distracting) it has the
+-- health number's size, and its bar has to be tall enough for that size to hold it.
 local Frame, Style, Sealed = ns.Frame, ns.Style, ns.Sealed
 local L = ns.L
 
@@ -43,7 +46,7 @@ local AFTER_BADGE = 4 -- between the badge and what follows it on the line
 local BADGE_PAD = 4   -- inside the badge, left and right of what it holds
 local FIGURE = 0.64   -- how wide a figure of the level is, as a share of the letter size
 -- The styles of a number that write two numbers, and so need more room on a line.
-local TWO_NUMBERS = { both = true, percentShort = true, max = true }
+local TWO_NUMBERS = { both = true, percentShort = true, max = true, percentMax = true }
 
 -- The game's own pictures, the two dragons it puts on a nameplate: the gold one for an elite and
 -- for a boss, the silver one for a rare creature, elite or not. That is how the game's own target
@@ -178,8 +181,11 @@ function Texts.Layout(frame, cfg, on)
 	-- On a tall plate the name is set a size larger than the numbers.
 	local tall = not narrow and cfg.height >= 40
 	local nameSize = Style.fontSize + (tall and 1 or 0)
-	local numberSize = Style.fontSize + (narrow and -1 or 0)
-	local powerSize = math.max(6, Style.fontSize - 2)
+	local numberDelta = narrow and -1 or 0
+	local numberSize = Style.fontSize + numberDelta
+	-- The power number: two sizes smaller, or as large as the health number where that is asked for.
+	local powerDelta = cfg.powerLarge and numberDelta or -2
+	local powerSize = math.max(6, Style.fontSize + powerDelta)
 
 	-- For those who want it: the level on a plate of its own, and that plate on the portrait,
 	-- where there is one at least twice as high as the badge (on a smaller one it would leave
@@ -215,8 +221,8 @@ function Texts.Layout(frame, cfg, on)
 	texts.levelSize = Style.fontSize + levelDelta
 	Style.SetFont(texts.name, tall and 1 or 0)
 	Style.SetFont(texts.level, levelDelta)
-	Style.SetFont(texts.health, narrow and -1 or 0)
-	Style.SetFont(texts.power, -2)
+	Style.SetFont(texts.health, numberDelta)
+	Style.SetFont(texts.power, powerDelta)
 	texts.name:SetTextColor(theme.text[1], theme.text[2], theme.text[3])
 	texts.health:SetTextColor(theme.text[1], theme.text[2], theme.text[3])
 	-- On its bar the power number has the bar's colour behind it and is written in full white;

@@ -98,7 +98,7 @@ error it caught: please open an issue with that text.
       in Inter (which the addon brings with it; the game's own font is one setting away), with a
       soft shadow under every plate if you like one. Health colored by class, by friend or foe, by
       how much is left, or plain; numbers exact, short, as a percentage, short and percentage
-      together in either order, or as what is missing.
+      together in either order, either of them beside the maximum, or as what is missing.
     </td>
     <td width="50%" valign="top">
       <img src="curseforge/web/07-arrange.jpg" alt="Green handles on the frames of a game screen, one being dragged, and the list of commands">

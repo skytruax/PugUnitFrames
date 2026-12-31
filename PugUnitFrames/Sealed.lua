@@ -77,7 +77,7 @@ end
 
 -- style: "value" 1,234,567 | "short" 1234K | "percent" 87% | "both" short and percent |
 --        "percentShort" the same two the other way round | "max" short / maximum |
---        "deficit" what is missing, and nothing when nothing is
+--        "percentMax" percent / maximum | "deficit" what is missing, and nothing when nothing is
 -- The short form is the game's own (AbbreviateLargeNumbers, what its default frames write): a
 -- number of up to five digits in full, a longer one in thousands or millions.
 function Sealed.HealthToText(text, unit, style)
@@ -93,6 +93,8 @@ function Sealed.HealthToText(text, unit, style)
 		text:SetFormattedText("%.0f%%  %s", UnitHealthPercent(unit, true, PERCENT), AbbreviateLargeNumbers(UnitHealth(unit)))
 	elseif style == "max" then
 		text:SetFormattedText("%s / %s", AbbreviateLargeNumbers(UnitHealth(unit)), AbbreviateLargeNumbers(UnitHealthMax(unit)))
+	elseif style == "percentMax" then
+		text:SetFormattedText("%.0f%% / %s", UnitHealthPercent(unit, true, PERCENT), AbbreviateLargeNumbers(UnitHealthMax(unit)))
 	elseif style == "deficit" then
 		text:SetText(C_StringUtil.TruncateWhenZero(UnitHealthMissing(unit)))
 	else
@@ -181,7 +183,8 @@ function Sealed.HasNoPower(unit, powerType)
 end
 
 -- The styles are the health number's, without "what is missing". (Up to 0.3.23 the power number
--- had no "short and percent"; a player asked for it, and for the two the other way round.)
+-- had no "short and percent"; a player asked for it, and for the two the other way round, and
+-- then said that what they had meant was "percent / maximum": 0.3.25, on both numbers.)
 function Sealed.PowerToText(text, unit, powerType, style)
 	if style == "value" then
 		text:SetText(BreakUpLargeNumbers(UnitPower(unit, powerType)))
@@ -195,6 +198,8 @@ function Sealed.PowerToText(text, unit, powerType, style)
 		text:SetFormattedText("%.0f%%  %s", UnitPowerPercent(unit, powerType, false, PERCENT), AbbreviateLargeNumbers(UnitPower(unit, powerType)))
 	elseif style == "max" then
 		text:SetFormattedText("%s / %s", AbbreviateLargeNumbers(UnitPower(unit, powerType)), AbbreviateLargeNumbers(UnitPowerMax(unit, powerType)))
+	elseif style == "percentMax" then
+		text:SetFormattedText("%.0f%% / %s", UnitPowerPercent(unit, powerType, false, PERCENT), AbbreviateLargeNumbers(UnitPowerMax(unit, powerType)))
 	else
 		text:SetText("")
 	end

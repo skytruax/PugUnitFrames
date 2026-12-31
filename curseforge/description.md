@@ -44,7 +44,7 @@ The buffs your own class keeps up (a mage's Arcane Intellect and armor, a paladi
 
 Slate, Night and Hearth, each with smooth, flat or glass bars, all drawn for this addon. The frames are lettered in Inter, a clean typeface the addon brings with it (the game's own font is one setting away), and a plate can cast a soft shadow, so that the frames stand off whatever is behind them. The empty part of a bar keeps the bar's color, darkened, so you still read a class at a glance when someone is nearly dead.
 
-Color health by class, by friend or foe, by how much is left, or keep it plain. Let the bars fill to the right, to the left or upwards, or turn a bar round so that it is dark and the color shows where health is missing. Write health and power as exact numbers, short numbers, a percentage, or the short number and the percentage together, in either order; health also as what is missing.
+Color health by class, by friend or foe, by how much is left, or keep it plain. Let the bars fill to the right, to the left or upwards, or turn a bar round so that it is dark and the color shows where health is missing. Write health and power as exact numbers, short numbers, a percentage, the short number and the percentage together in either order, or either of them beside the maximum; health also as what is missing. The power number is written a little smaller than the health number, or as large if you prefer.
 
 ![The same frame in the themes Slate, Night and Hearth, with smooth, flat and glass bars](https://raw.githubusercontent.com/skytruax/PugUnitFrames/main/curseforge/web/06-looks.jpg?v=0.3.8)
 

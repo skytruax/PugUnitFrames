@@ -278,7 +278,8 @@ Test("health text is written by the game from the sealed numbers, in every style
 	local ns = Login()
 	local cfg, text = ns.db.units.player, PugUnitFrames_player.texts.health
 	local expected = {
-		value = "4,000", short = "4,000", percent = "80%", both = "4,000  80%", percentShort = "80%  4,000", max = "4,000 / 5,000", deficit = "1000",
+		value = "4,000", short = "4,000", percent = "80%", both = "4,000  80%", percentShort = "80%  4,000", max = "4,000 / 5,000",
+		percentMax = "80% / 5,000", deficit = "1000",
 	}
 	for style, written in pairs(expected) do
 		cfg.healthText = style
@@ -303,15 +304,30 @@ Test("health text is written by the game from the sealed numbers, in every style
 	cfg.healthText = "short"
 	ns.Refresh()
 	Equal("1234K", Value(text.text))
+	-- The share of it that is left, and the whole in its short form.
+	cfg.healthText = "percentMax"
+	ns.Refresh()
+	Equal("62% / 2000K", Value(text.text))
+	Sealed(text.text, "percent / maximum")
+	-- It follows the health, and the maximum when that changes.
+	M.units.player.health = 500000
+	M.Fire("UNIT_HEALTH", "player")
+	Equal("25% / 2000K", Value(text.text))
+	M.units.player.healthMax = 1000000
+	M.Fire("UNIT_MAXHEALTH", "player")
+	Equal("50% / 1000K", Value(text.text))
+	Equal(0, #ns.GetProblems())
 end)
 
 Test("the power number has the health number's styles, short and percent both ways round among them", function()
 	-- A player's wish: "short and percent" as a text option for the power text too, and "a
-	-- reversed option", "percent and short".
+	-- reversed option", "percent and short". A day later: "what I actually wanted to request was
+	-- a "percent / maximum" text option (for both health and power)".
 	local ns = Login()
 	local cfg, text = ns.db.units.player, PugUnitFrames_player.texts.power
 	local expected = {
 		value = "3,000", short = "3,000", percent = "75%", both = "3,000  75%", percentShort = "75%  3,000", max = "3,000 / 4,000",
+		percentMax = "75% / 4,000",
 	}
 	for style, written in pairs(expected) do
 		cfg.powerText = style
@@ -331,9 +347,21 @@ Test("the power number has the health number's styles, short and percent both wa
 	M.units.player.power = 500000
 	M.Fire("UNIT_POWER_UPDATE", "player")
 	Equal("25%  500K", Value(text.text))
-	-- The settings know the styles: both ways round on both numbers, "what is missing" on health alone.
-	Equal("none value short percent both percentShort max deficit", table.concat(ns.Defaults.UnitSpec("player", "healthText").choices, " "))
-	Equal("none value short percent both percentShort max", table.concat(ns.Defaults.UnitSpec("player", "powerText").choices, " "))
+	-- The share of it and the whole: it follows the power, and the maximum when that changes.
+	cfg.powerText = "percentMax"
+	ns.Refresh()
+	Equal("25% / 2000K", Value(text.text))
+	Sealed(text.text, "percent / maximum")
+	M.units.player.power = 1500000
+	M.Fire("UNIT_POWER_UPDATE", "player")
+	Equal("75% / 2000K", Value(text.text))
+	M.units.player.powerMax = 3000000
+	M.Fire("UNIT_MAXPOWER", "player")
+	Equal("50% / 3000K", Value(text.text))
+	-- The settings know the styles: both ways round and the share of the maximum on both numbers,
+	-- "what is missing" on health alone.
+	Equal("none value short percent both percentShort max percentMax deficit", table.concat(ns.Defaults.UnitSpec("player", "healthText").choices, " "))
+	Equal("none value short percent both percentShort max percentMax", table.concat(ns.Defaults.UnitSpec("player", "powerText").choices, " "))
 	Equal(0, #ns.GetProblems())
 end)
 
@@ -362,6 +390,170 @@ Test("the options offer the new styles for both numbers, each after the one it t
 	end
 	Equal("75%  3,000", Value(PugUnitFrames_player.texts.power.text), "drawn at once")
 	Equal("80%  4,000", Value(PugUnitFrames_player.texts.health.text))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the options offer percent / maximum for both numbers, after short / maximum", function()
+	local ns = Login()
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	page.sections.text:Click()
+	local after = { healthText = "deficit", powerText = "none" }
+	for _, key in ipairs({ "healthText", "powerText" }) do
+		local choice = page.controls[key]
+		ns.db.units.player[key] = "max"
+		ns.Refresh()
+		ns.Options.Sync()
+		Equal("Short / maximum", choice.children[1]:GetText())
+		choice.children[1]:Click("LeftButton")
+		Equal("percentMax", ns.db.units.player[key])
+		Equal("Percent / maximum", choice.children[1]:GetText(), key)
+		choice.children[1]:Click("LeftButton")
+		Equal(after[key], ns.db.units.player[key], "the last of the two-number styles")
+		choice.children[1]:Click("RightButton")
+		Equal("percentMax", ns.db.units.player[key], "and back with the other button")
+	end
+	Equal("75% / 4,000", Value(PugUnitFrames_player.texts.power.text), "drawn at once")
+	Equal("80% / 5,000", Value(PugUnitFrames_player.texts.health.text))
+	-- In every language the addon speaks the style has a name of its own.
+	for code, words in pairs(ns.translations) do
+		local named = words["Percent / maximum"]
+		True(type(named) == "string" and named ~= "", code)
+		True(named ~= words["Short / maximum"] and named ~= words["Percent and short"], code .. ": not another style's name")
+	end
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the power number is two sizes smaller than the health number, or as large where that is asked for", function()
+	-- A player's question: "is there a reason why the power text is in a smaller font than the
+	-- health text? I find it a little distracting". The reason is the bar it sits on, much lower
+	-- than the health bar. Since 0.3.25 a frame can be told to write the two alike. This is about
+	-- what a player sees who changed nothing, so it starts from the settings the frames start with.
+	PugUnitFramesDB = {}
+	local ns = Login()
+	local frame, cfg = PugUnitFrames_player, ns.db.units.player
+	local texts = frame.texts
+	for _, kind in ipairs(ns.Defaults.KINDS) do
+		Equal(false, ns.db.units[kind].powerLarge, kind .. " starts as it always was")
+	end
+	Equal(11, texts.health.font[2])
+	Equal(9, texts.power.font[2], "two sizes smaller")
+	Equal(frame.power, texts.power.anchors[1][2], "on its bar")
+
+	cfg.powerLarge = true
+	ns.Refresh()
+	Equal(11, texts.power.font[2], "the health number's size")
+	Equal(11, texts.health.font[2], "which stays what it was")
+	Equal(12, texts.name.font[2], "as does the name's")
+	Equal(12, cfg.powerHeight, "the height the player's power bar starts with")
+	Equal(frame.power, texts.power.anchors[1][2], "still on its bar, which is high enough for it")
+	Equal("3,000", Value(texts.power.text))
+
+	-- A bar holds a number smaller than it is high: one 11 high holds the small number alone.
+	cfg.powerHeight = 11
+	ns.Refresh()
+	Equal(texts.level, texts.power.anchors[1][2], "the large one goes beside the level")
+	Equal(11, texts.power.font[2])
+	cfg.powerLarge = false
+	ns.Refresh()
+	Equal(frame.power, texts.power.anchors[1][2], "the small one stays on the bar")
+	Equal(9, texts.power.font[2])
+
+	-- Both follow the text size of the profile.
+	cfg.powerLarge, cfg.powerHeight = true, 16
+	ns.db.fontSize = 14
+	ns.Refresh()
+	Equal(14, texts.health.font[2])
+	Equal(14, texts.power.font[2])
+	Equal(frame.power, texts.power.anchors[1][2])
+	cfg.powerLarge = false
+	ns.Refresh()
+	Equal(12, texts.power.font[2])
+	ns.db.fontSize = 11
+	cfg.powerLarge, cfg.powerHeight = true, 12
+	ns.Refresh()
+
+	-- Every frame has its own switch.
+	Target(HOGGER)
+	Equal(9, PugUnitFrames_target.texts.power.font[2], "the target's is its own")
+	Equal(11, texts.power.font[2])
+	ns.db.units.target.powerLarge = true
+	ns.Refresh()
+	Equal(11, PugUnitFrames_target.texts.power.font[2])
+
+	-- On a low plate, where the power number goes under the health number, the two are alike too.
+	M.SetUnit("targettarget", Friend(9))
+	M.UpdateUnitWatch()
+	local low, lowCfg = PugUnitFrames_targettarget, ns.db.units.targettarget
+	lowCfg.healthText, lowCfg.powerText = "percent", "percent"
+	ns.Refresh()
+	Equal("TOPRIGHT", low.texts.power.anchors[1][1], "under the health number")
+	Equal(11, low.texts.health.font[2])
+	Equal(9, low.texts.power.font[2])
+	lowCfg.powerLarge = true
+	ns.Refresh()
+	Equal(11, low.texts.power.font[2])
+	Equal("TOPRIGHT", low.texts.power.anchors[1][1], "in the same place")
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the options have the switch for the power number's size after its style, on every frame", function()
+	local ns = Login()
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	for _, kind in ipairs(ns.Defaults.KINDS) do
+		page.tabs[kind]:Click()
+		page.sections.text:Click()
+		local box = page.controls.powerLarge
+		True(box:IsShown(), kind .. " has the switch")
+		Equal("Power text as large as health text", box.Text:GetText())
+		False(box:GetChecked(), kind .. " starts with it off")
+	end
+	local order = table.concat(ns.Defaults.UNIT_ORDER, " ")
+	True(order:find(" powerText powerLarge ", 1, true) ~= nil, "right after the power number's style")
+	page.tabs.player:Click()
+	page.sections.text:Click()
+	local box, power = page.controls.powerLarge, PugUnitFrames_player.texts.power
+	box:SetChecked(true)
+	box:Click()
+	True(ns.db.units.player.powerLarge)
+	False(ns.db.units.target.powerLarge, "this frame's alone")
+	Equal(11, power.font[2], "drawn at once")
+	box:SetChecked(false)
+	box:Click()
+	False(ns.db.units.player.powerLarge)
+	Equal(9, power.font[2])
+	page.sections.bars:Click()
+	False(box:IsShown(), "it belongs to the texts")
+	-- In every language the addon speaks.
+	for code, words in pairs(ns.translations) do
+		local named = words["Power text as large as health text"]
+		True(type(named) == "string" and named ~= "" and named ~= words["Power text"], code)
+	end
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("settings from before the power number had a size of its own come in with the small one", function()
+	PugUnitFramesDB = { schema = 3, profiles = { Default = { units = { player = { powerText = "both", powerHeight = 14 }, target = { powerLarge = "yes" } } } } }
+	local ns = Login()
+	Equal("both", ns.db.units.player.powerText, "what was saved is kept")
+	Equal(14, ns.db.units.player.powerHeight)
+	for _, kind in ipairs(ns.Defaults.KINDS) do
+		Equal(false, ns.db.units[kind].powerLarge, kind)
+	end
+	Equal(9, PugUnitFrames_player.texts.power.font[2])
+	-- A set of settings passed on by another player carries the switch along.
+	ns.db.units.player.powerLarge = true
+	local carried = ns.Profiles.Import(ns.Profiles.Export(ns.db))
+	True(carried.units.player.powerLarge)
+	False(carried.units.target.powerLarge)
+	-- And a style this version does not know is put back to how the frame starts.
+	local packed = C_EncodingUtil.EncodeBase64(C_EncodingUtil.CompressString(C_EncodingUtil.SerializeCBOR({
+		units = { player = { healthText = "maxPercent", powerText = "percentMax" } },
+	})))
+	local odd = ns.Profiles.Import("PUGUF2:" .. packed)
+	Equal("value", odd.units.player.healthText)
+	Equal("percentMax", odd.units.player.powerText)
 	Equal(0, #ns.GetProblems())
 end)
 
@@ -4191,12 +4383,15 @@ Test("a low plate has one line: the name has the whole bar, or what the numbers'
 	cfg.healthText = "percentShort"
 	ns.Refresh()
 	Near(-(4 + frame.barWidth * 0.46), texts.name.anchors[2][4], "the same two the other way round as well")
+	cfg.healthText = "percentMax"
+	ns.Refresh()
+	Near(-(4 + frame.barWidth * 0.46), texts.name.anchors[2][4], "and the share with the maximum after it")
 	-- A power number beside the name, on a plate with no health number and no bar to hold it.
 	cfg.healthText, cfg.powerText = "none", "percent"
 	ns.Refresh()
 	Equal(frame.health, texts.power.anchors[1][2], "the power number at the end of the line")
 	Near(-(4 + frame.barWidth * 0.30), texts.name.anchors[2][4], "one number")
-	for _, style in ipairs({ "both", "percentShort", "max" }) do
+	for _, style in ipairs({ "both", "percentShort", "max", "percentMax" }) do
 		cfg.powerText = style
 		ns.Refresh()
 		Near(-(4 + frame.barWidth * 0.46), texts.name.anchors[2][4], style .. ": two numbers")

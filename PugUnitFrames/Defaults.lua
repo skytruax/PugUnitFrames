@@ -92,8 +92,9 @@ Defaults.UNIT_SPEC = {
 	roleColor = Bool(),               -- groups: a tank's bar and a healer's each in a color of their part, whatever colors the others'
 	invert = Bool(),                  -- a dark bar, with the color where health is missing
 	fill = Choice("right", "left", "up"), -- which way the bars fill
-	healthText = Choice("none", "value", "short", "percent", "both", "percentShort", "max", "deficit"),
-	powerText = Choice("none", "value", "short", "percent", "both", "percentShort", "max"),
+	healthText = Choice("none", "value", "short", "percent", "both", "percentShort", "max", "percentMax", "deficit"),
+	powerText = Choice("none", "value", "short", "percent", "both", "percentShort", "max", "percentMax"),
+	powerLarge = Bool(),              -- the power number in the health number's size, not two sizes smaller; off unless asked for
 	name = Bool(),
 	surname = Bool(),                 -- a character's surname after the first name (under it on a narrow frame)
 	level = Bool(),
@@ -164,7 +165,7 @@ Defaults.UNIT_SECTIONS = {
 		"color", "roleColor", "invert", "fill", "powerHeight", "hideNoPower", "heals", "absorbs", "castbar", "castHeight", "castLocked", "castTime", "points", "totems", "totemSide",
 	} },
 	{ key = "text", keys = {
-		"name", "surname", "level", "levelBadge", "healthText", "powerText", "portrait", "mirror",
+		"name", "surname", "level", "levelBadge", "healthText", "powerText", "powerLarge", "portrait", "mirror",
 	} },
 	{ key = "marks", keys = {
 		"marks", "combat", "restIcon", "leader", "role", "pvp", "elite", "portraitDragon", "quest", "happiness", "threat", "range", "highlight", "dispel",
@@ -195,7 +196,7 @@ end
 Defaults.UNITS = {
 	player = {
 		enabled = true, x = -290, y = -210, width = 232, height = 46, scale = 1.15, powerHeight = 12,
-		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "left",
+		color = "class", healthText = "value", powerText = "value", powerLarge = false, name = true, surname = true, level = true, levelBadge = false, portrait = "left",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above", auraTime = true, cure = true, reminders = true, reminderSide = "right",
 		castbar = true, castHeight = 20, castLocked = false, castTime = "both", threat = true, heals = true, marks = true, combat = true, totems = true, totemSide = "below",
 		restIcon = "moon", leader = false, role = false, pvp = false,
@@ -206,7 +207,7 @@ Defaults.UNITS = {
 	-- drawn for a target nobody marked. The in-combat mark stays switched off, as since 0.3.4.
 	target = {
 		enabled = true, x = 290, y = -210, width = 232, height = 46, scale = 1.15, powerHeight = 12,
-		color = "class", healthText = "value", powerText = "value", name = true, surname = true, level = true, levelBadge = false, portrait = "right",
+		color = "class", healthText = "value", powerText = "value", powerLarge = false, name = true, surname = true, level = true, levelBadge = false, portrait = "right",
 		buffs = 6, debuffs = 18, myDebuffs = false, auraSize = 22, auraPerRow = 9, buffSide = "above", debuffSide = "above", auraTime = true, cure = true,
 		castbar = true, castHeight = 20, castLocked = true, castTime = "both", marks = true, combat = false, points = true,
 		leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true, range = false,
@@ -214,14 +215,14 @@ Defaults.UNITS = {
 	},
 	targettarget = {
 		enabled = true, x = 504, y = -219, width = 140, height = 28, scale = 1, powerHeight = 4,
-		color = "class", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
+		color = "class", healthText = "none", powerText = "none", powerLarge = false, name = true, surname = true, level = false, levelBadge = false, portrait = "none",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below", auraTime = true, cure = true,
 		marks = true, combat = true, leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	focus = {
 		enabled = true, x = -250, y = -125, width = 200, height = 40, scale = 1.3, powerHeight = 6,
-		color = "class", healthText = "percent", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "left",
+		color = "class", healthText = "percent", powerText = "none", powerLarge = false, name = true, surname = true, level = false, levelBadge = false, portrait = "left",
 		buffs = 0, debuffs = 6, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "above", auraTime = true, cure = true,
 		castbar = true, castHeight = 12, castLocked = true, castTime = "both", marks = true, combat = true,
 		leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true, range = false,
@@ -232,21 +233,21 @@ Defaults.UNITS = {
 	-- the place here is where that comes to for a focus that starts as this file has it.
 	focustarget = {
 		enabled = true, x = -460, y = -137, width = 140, height = 28, scale = 1, powerHeight = 4,
-		color = "class", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
+		color = "class", healthText = "none", powerText = "none", powerLarge = false, name = true, surname = true, level = false, levelBadge = false, portrait = "none",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below", auraTime = true, cure = true,
 		marks = true, combat = true, leader = false, role = false, pvp = false, elite = true, portraitDragon = "all", quest = true,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, hideNoPower = true,
 	},
 	pet = {
 		enabled = true, x = -496, y = -219, width = 124, height = 28, scale = 1, powerHeight = 4,
-		color = "reaction", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
+		color = "reaction", healthText = "none", powerText = "none", powerLarge = false, name = true, surname = true, level = false, levelBadge = false, portrait = "none",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below", auraTime = true, cure = true,
 		castbar = false, castHeight = 10, castLocked = false, castTime = "left", threat = true, heals = true, marks = false, combat = false,
 		invert = false, fill = "right", mirror = false, myBuffs = false, absorbs = true, calm = 1, happiness = true,
 	},
 	party = {
 		enabled = true, x = -671, y = 330, width = 200, height = 40, scale = 1.2, powerHeight = 6,
-		color = "class", healthText = "value", powerText = "none", name = true, surname = true, level = true, levelBadge = false, portrait = "left",
+		color = "class", healthText = "value", powerText = "none", powerLarge = false, name = true, surname = true, level = true, levelBadge = false, portrait = "left",
 		buffs = 8, debuffs = 4, myDebuffs = false, auraSize = 20, auraPerRow = 8, buffSide = "above", debuffSide = "right", auraTime = true, cure = true,
 		castbar = true, castHeight = 13, castLocked = false, castTime = "left", threat = true, range = true, heals = true, marks = true, combat = true, dispel = true,
 		leader = false, role = false, pvp = false,
@@ -259,7 +260,7 @@ Defaults.UNITS = {
 	-- for a party that starts as this file has it.
 	partypet = {
 		enabled = true, x = -311, y = 330, width = 124, height = 28, scale = 1, powerHeight = 4,
-		color = "reaction", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
+		color = "reaction", healthText = "none", powerText = "none", powerLarge = false, name = true, surname = true, level = false, levelBadge = false, portrait = "none",
 		buffs = 0, debuffs = 0, myDebuffs = false, auraSize = 18, auraPerRow = 6, buffSide = "below", debuffSide = "below", auraTime = true, cure = true,
 		threat = true, range = true, heals = true, marks = false, combat = false,
 		growth = "down", spacing = 6,
@@ -267,7 +268,7 @@ Defaults.UNITS = {
 	},
 	raid = {
 		enabled = false, x = -640, y = 250, width = 82, height = 40, scale = 1, powerHeight = 3,
-		color = "class", healthText = "none", powerText = "none", name = true, surname = true, level = false, levelBadge = false, portrait = "none",
+		color = "class", healthText = "none", powerText = "none", powerLarge = false, name = true, surname = true, level = false, levelBadge = false, portrait = "none",
 		buffs = 0, debuffs = 2, myDebuffs = false, auraSize = 15, auraPerRow = 2, buffSide = "inside", debuffSide = "inside", auraTime = true, cure = true,
 		threat = true, range = true, heals = true, marks = true, combat = false, dispel = true,
 		leader = false, role = false, pvp = false,
