@@ -186,7 +186,7 @@ test("switched on, the target's frame fades out of the mage's reach and is back 
 	Tick(0.25)
 	assertAlmostEquals(1, frame.body:GetAlpha(), 0.001)
 
-	assertEquals("Range of target and focus: Fireball no answer, Arcane Intellect - (the target cannot be helped).", StatusLine("Range of target and focus"), "no answer for the attack, and the helping spell is not asked about an enemy: the line says why")
+	assertEquals("Range of target and focus: Fireball no answer, Arcane Intellect - (the target cannot be helped, the game has no answer about this target: it fades only out of sight).", StatusLine("Range of target and focus"), "no answer for the attack, and the helping spell is not asked about an enemy: the line says why")
 	reach[FIREBALL] = false
 	assertEquals("Range of target and focus: Fireball no, Arcane Intellect - (the target cannot be helped).", StatusLine("Range of target and focus"))
 

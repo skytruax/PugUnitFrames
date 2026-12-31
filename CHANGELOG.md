@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.24
+
+Asked for by a player:
+
+- **The power number can be written "Short and percent".** That was a style of the health number alone. The power number has it now too: "1234K  87%" (Options > Frames > Text > Power text).
+- **Both numbers can be written the other way round: "Percent and short".** A new style for the health number and for the power number: "87%  1234K". It comes right after "Short and percent" as you click through the styles.
+
+After a player's report:
+
+- **A target's range is asked about in every way the game offers.** With "Fade when out of range" on, a hunter still saw an enemy's frame in full until about a hundred yards, which is where the game stops drawing a creature at all. A frame can only fade where the game has an answer about one of your spells, and why it had none there cannot be seen from outside the game. So this version does three things about it:
+    - It asks about the highest rank of a spell that you know, the one you cast, where it used to ask about the lowest. Where the game has no answer about that rank, the next look asks about the next one.
+    - Where the game has no answer about a spell and a unit asked for by name, it is asked the way its own controller bar asks (about the spell and your target), then about the spell's place in your spell book, then about a button on your action bars that holds the spell. The first answer counts.
+    - A look that goes wrong no longer ends the fading until you log in again. The frame stays in full, the error is on record as always, and the look is tried again at your next target.
+- **`/pug status` has a new line, "Fading of the target"**, and "Fading of the focus" where that one is switched on. The line "Range of target and focus" is what the game answers at the moment you type, which is seldom the moment that matters. The new line is the frame's own record: how it is drawn right now and why (within reach, only just out of reach, faded, no spell can tell), how often it has been looked at, and what the looks of your last fight came to.
+- The line "Range of target and focus" now says after an answer which way of asking gave it, where that was not the first, and says so plainly when the game has no answer at all about a target it should have one for.
+
+Good to know:
+
+- Nothing changes for a target frame that already fades where it should.
+- If yours still fades at the wrong distance: fight something, let it get out of your reach, and after the fight type `/pug status` and send the two lines "Range of target and focus" and "Fading of the target". The second one counts what the frame found during the fight, so there is no need to type in the middle of one.
+- A power number written as two numbers beside the name has the room a health number written as two has, so a long name ends a little sooner there.
+
 ## v0.3.23
 
 New:

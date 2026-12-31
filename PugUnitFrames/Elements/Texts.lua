@@ -42,6 +42,8 @@ local AFTER_LEVEL = 3 -- between the level and what follows it on the line
 local AFTER_BADGE = 4 -- between the badge and what follows it on the line
 local BADGE_PAD = 4   -- inside the badge, left and right of what it holds
 local FIGURE = 0.64   -- how wide a figure of the level is, as a share of the letter size
+-- The styles of a number that write two numbers, and so need more room on a line.
+local TWO_NUMBERS = { both = true, percentShort = true, max = true }
 
 -- The game's own pictures, the two dragons it puts on a nameplate: the gold one for an elite and
 -- for a boss, the silver one for a rare creature, elite or not. That is how the game's own target
@@ -299,9 +301,9 @@ function Texts.Layout(frame, cfg, on)
 	-- numbers have a share of the bar, a larger one for the styles that write two numbers.
 	local share = 0
 	if showHealth then
-		share = (cfg.healthText == "both" or cfg.healthText == "max") and 0.46 or 0.30
+		share = TWO_NUMBERS[cfg.healthText] and 0.46 or 0.30
 	elseif powerBesideName then
-		share = 0.30
+		share = TWO_NUMBERS[cfg.powerText] and 0.46 or 0.30
 	end
 	texts.nameEnd = -(PAD + frame.barWidth * share)
 

@@ -76,7 +76,8 @@ function Sealed.HealthShareToBarColor(bar, unit, colorCurve, also)
 end
 
 -- style: "value" 1,234,567 | "short" 1234K | "percent" 87% | "both" short and percent |
---        "max" short / maximum | "deficit" what is missing, and nothing when nothing is
+--        "percentShort" the same two the other way round | "max" short / maximum |
+--        "deficit" what is missing, and nothing when nothing is
 -- The short form is the game's own (AbbreviateLargeNumbers, what its default frames write): a
 -- number of up to five digits in full, a longer one in thousands or millions.
 function Sealed.HealthToText(text, unit, style)
@@ -88,6 +89,8 @@ function Sealed.HealthToText(text, unit, style)
 		text:SetFormattedText("%.0f%%", UnitHealthPercent(unit, true, PERCENT))
 	elseif style == "both" then
 		text:SetFormattedText("%s  %.0f%%", AbbreviateLargeNumbers(UnitHealth(unit)), UnitHealthPercent(unit, true, PERCENT))
+	elseif style == "percentShort" then
+		text:SetFormattedText("%.0f%%  %s", UnitHealthPercent(unit, true, PERCENT), AbbreviateLargeNumbers(UnitHealth(unit)))
 	elseif style == "max" then
 		text:SetFormattedText("%s / %s", AbbreviateLargeNumbers(UnitHealth(unit)), AbbreviateLargeNumbers(UnitHealthMax(unit)))
 	elseif style == "deficit" then
@@ -177,6 +180,8 @@ function Sealed.HasNoPower(unit, powerType)
 	return false
 end
 
+-- The styles are the health number's, without "what is missing". (Up to 0.3.23 the power number
+-- had no "short and percent"; a player asked for it, and for the two the other way round.)
 function Sealed.PowerToText(text, unit, powerType, style)
 	if style == "value" then
 		text:SetText(BreakUpLargeNumbers(UnitPower(unit, powerType)))
@@ -184,6 +189,10 @@ function Sealed.PowerToText(text, unit, powerType, style)
 		text:SetText(AbbreviateLargeNumbers(UnitPower(unit, powerType)))
 	elseif style == "percent" then
 		text:SetFormattedText("%.0f%%", UnitPowerPercent(unit, powerType, false, PERCENT))
+	elseif style == "both" then
+		text:SetFormattedText("%s  %.0f%%", AbbreviateLargeNumbers(UnitPower(unit, powerType)), UnitPowerPercent(unit, powerType, false, PERCENT))
+	elseif style == "percentShort" then
+		text:SetFormattedText("%.0f%%  %s", UnitPowerPercent(unit, powerType, false, PERCENT), AbbreviateLargeNumbers(UnitPower(unit, powerType)))
 	elseif style == "max" then
 		text:SetFormattedText("%s / %s", AbbreviateLargeNumbers(UnitPower(unit, powerType)), AbbreviateLargeNumbers(UnitPowerMax(unit, powerType)))
 	else
@@ -324,53 +333,98 @@ function Sealed.RangeToAlpha(region, unit, nearAlpha, farAlpha)
 end
 
 -- Whether one of the player's spells reaches a unit, as the game says it: "yes", "no", or
--- "nothing" where it gives no answer (the spell cannot be cast on that unit at all). Blizzard
--- documents the answer as one that is never sealed, and its own controller bar reads it in a
--- fight. Should it come back sealed all the same it is not looked at: it is "sealed", and handed
--- back as it is for the game's own arithmetic (ReachToAlpha).
-local function Reaches(spell, unit)
-	local answer = C_Spell.IsSpellInRange(spell, unit)
-	if issecretvalue(answer) then
-		return "sealed", answer
-	elseif answer == true or answer == 1 then
-		return "yes"
-	elseif answer == false or answer == 0 then
-		return "no"
+-- "nothing" where it gives no answer. Blizzard documents the answer as one that is never sealed,
+-- and its own controller bar reads it in a fight. Should it come back sealed all the same it is
+-- not looked at: it is "sealed", and handed back as it is for the game's own arithmetic
+-- (ReachToAlpha).
+--
+-- The game can be asked in more than one way, and they are tried in turn until one has an
+-- answer: of the spell, with the unit named; of the spell and the player's target with no unit
+-- named, which is how Blizzard's own controller bar asks; of the spell's place in the spell
+-- book; of a button on the action bars that holds the spell. Up to 0.3.23 only the first was
+-- asked. A hunter then reported a target that stayed in full until it was out of sight, which
+-- is what comes of a game that has no answer that way, and from outside the game nobody can
+-- say why it would have none. The three later ways are asked through ns.Try: one that raises
+-- an error is said, like any error, and not asked again this session.
+local function AskSpell(spell, unit)
+	return C_Spell.IsSpellInRange(spell, unit)
+end
+
+local function AskOfTarget(spell, unit)
+	if unit == "target" then
+		return C_Spell.IsSpellInRange(spell)
+	end
+end
+
+local function AskBook(spell, unit, place)
+	if place and place.slot and C_SpellBook.IsSpellBookItemInRange then
+		return C_SpellBook.IsSpellBookItemInRange(place.slot, place.bank, unit)
+	end
+end
+
+local function AskBar(spell, unit, place)
+	if place and place.bar and C_ActionBar and C_ActionBar.IsActionInRange then
+		return C_ActionBar.IsActionInRange(place.bar, unit)
+	end
+end
+
+local WAYS = { AskSpell, AskOfTarget, AskBook, AskBar }
+local BY_PLACE = 3 -- from this way on the question goes by where the spell stands
+local wayOff = {}  -- [way] = true: asking that way raised an error
+
+-- Returns the answer, the sealed answer itself where it is one, and which way gave it.
+-- `placeOf(spell)` says where the spell stands: { slot =, bank =, bar = } (Range.lua).
+local function Reaches(spell, unit, placeOf)
+	local place
+	for way, ask in ipairs(WAYS) do
+		if not wayOff[way] then
+			local answer
+			if way == 1 then
+				answer = ask(spell, unit)
+			else
+				if way >= BY_PLACE and place == nil then
+					place = placeOf and placeOf(spell) or false
+				end
+				local fine, said = ns.Try(ask, spell, unit, place)
+				if fine then
+					answer = said
+				else
+					wayOff[way] = true
+				end
+			end
+			if issecretvalue(answer) then
+				return "sealed", answer, way
+			elseif answer == true or answer == 1 then
+				return "yes", nil, way
+			elseif answer == false or answer == 0 then
+				return "no", nil, way
+			end
+		end
 	end
 	return "nothing"
 end
 
--- Whether a unit is asked about at all with spells of this kind: an attack only of someone the
--- player can attack, a helping spell only of someone the player can help, and neither of the
--- dead. What the game answers for a spell that cannot be cast on a unit is not relied on.
-local function Asked(unit, kind)
-	if UnitIsDeadOrGhost(unit) then
-		return false
-	end
-	local can
-	if kind == "attack" then
-		can = UnitCanAttack("player", unit)
-	else
-		can = UnitCanAssist("player", unit)
-	end
-	return not issecretvalue(can) and can == true
-end
-
--- Returns whether one of these spells reaches the unit, and whether one of them said it does not.
--- An answer the game sealed is neither: it is put into `sealed`, unread.
-local function Reach(unit, kind, spells, sealed)
-	if #spells == 0 or not Asked(unit, kind) then
-		return false, false
-	end
+-- Asks about each of these spells and the unit. Returns whether one of them reaches it, and
+-- whether one says it does not. An answer the game sealed is neither: it is put into `kept`,
+-- unread.
+--
+-- A question is one spell in the ranks the player knows, the highest first, and which of them
+-- is being asked about (Range.lua makes them). A rank the game has no answer about gives way
+-- to the next one at the next look: the highest rank is the one that is cast, and where the
+-- game will not speak of it another rank of the same spell may do. (/pug status asks without
+-- coming through here, so the command moves nothing on.)
+local function Gather(unit, questions, kept, placeOf)
 	local beyond = false
-	for _, spell in ipairs(spells) do
-		local answer, kept = Reaches(spell, unit)
+	for _, question in ipairs(questions) do
+		local answer, sealed = Reaches(question.spells[question.at], unit, placeOf)
 		if answer == "yes" then
 			return true, false
 		elseif answer == "no" then
 			beyond = true
 		elseif answer == "sealed" then
-			sealed[#sealed + 1] = kept
+			kept[#kept + 1] = sealed
+		else
+			question.at = question.at % #question.spells + 1
 		end
 	end
 	return false, beyond
@@ -384,12 +438,30 @@ local function OutOfSight(unit)
 	return not issecretvalue(seen) and seen == false
 end
 
+-- Whether a unit is asked about at all with spells of this kind: an attack only of someone the
+-- player can attack, a helping spell only of someone the player can help, and neither of the
+-- dead. What the game answers for a spell that cannot be cast on a unit is not relied on.
+-- (Blizzard documents all three answers as never sealed, and the level on the plate is colored
+-- by reading "can be attacked" in the open at every new target, in a fight too.)
+local function Asked(unit, kind)
+	if UnitIsDeadOrGhost(unit) then
+		return false
+	end
+	local can
+	if kind == "attack" then
+		can = UnitCanAttack("player", unit)
+	else
+		can = UnitCanAssist("player", unit)
+	end
+	return not issecretvalue(can) and can == true
+end
+
 -- Fades regions while a unit is beyond the reach of the player's own spells: for the frames of
--- someone who need not be of the group (the target, the focus). `attacks` and `helps` are spells
--- the player knows. The unit is within reach while one spell that can be cast on it reaches it,
--- and beyond while none does and one says so, or while it is out of sight altogether. Where no
--- spell can tell, a member of the group still has the game's own word on being in range, as on
--- the party frames; anyone else is drawn in full.
+-- someone who need not be of the group (the target, the focus). `attacks` and `helps` are
+-- questions about spells the player knows (see Gather). The unit is within reach while one
+-- spell that is asked about it reaches it, and beyond while none does and one says so, or while
+-- it is out of sight altogether. Where no spell can tell, a member of the group still has the
+-- game's own word on being in range, as on the party frames; anyone else is drawn in full.
 --
 -- An answer the game hands over sealed is a yes or a no all the same. It is not read: the game
 -- itself chooses between the two alphas by it, as it does for a party member's range, so the
@@ -401,11 +473,14 @@ end
 -- is drawn in full once more all the same: Range.lua asks for that while the unit has only just
 -- stepped out, so that someone running through the gap between a bow's reach and a blade's
 -- does not make the frame blink.
-function Sealed.ReachToAlpha(regions, unit, attacks, helps, nearAlpha, farAlpha, hold)
+function Sealed.ReachToAlpha(regions, unit, attacks, helps, nearAlpha, farAlpha, hold, placeOf)
 	local sealed = {}
-	local near, beyond = Reach(unit, "attack", attacks, sealed)
-	if not near then
-		local helped, tooFar = Reach(unit, "help", helps, sealed)
+	local near, beyond = false, false
+	if #attacks > 0 and Asked(unit, "attack") then
+		near, beyond = Gather(unit, attacks, sealed, placeOf)
+	end
+	if not near and #helps > 0 and Asked(unit, "help") then
+		local helped, tooFar = Gather(unit, helps, sealed, placeOf)
 		near, beyond = helped, beyond or tooFar
 	end
 	local alpha, verdict = nearAlpha, "near"
@@ -434,16 +509,33 @@ function Sealed.ReachToAlpha(regions, unit, attacks, helps, nearAlpha, farAlpha,
 	return verdict
 end
 
--- For /pug status: what the game answers for each of these spells and a unit right now, as
+-- For /pug status: what the game answers for each of these questions and a unit right now, as
 -- "yes", "no", "nothing" or "sealed", and "unasked" where spells of this kind are not asked
--- about the unit (see Asked) or there is no such unit.
-function Sealed.ReachAnswers(unit, kind, spells)
+-- about the unit (see Asked) or there is no such unit; and, beside it, which way of asking gave
+-- each answer. Nothing is changed by the asking.
+function Sealed.ReachAnswers(unit, kind, questions, placeOf)
 	local asked = UnitExists(unit) and Asked(unit, kind)
-	local answers = {}
-	for index, spell in ipairs(spells) do
-		answers[index] = asked and Reaches(spell, unit) or "unasked"
+	local answers, ways = {}, {}
+	for index, question in ipairs(questions) do
+		if asked then
+			local answer, _, way = Reaches(question.spells[question.at], unit, placeOf)
+			answers[index], ways[index] = answer, way
+		else
+			answers[index] = "unasked"
+		end
 	end
-	return answers
+	return answers, ways
+end
+
+-- For /pug status: the ways of asking that raised an error this session, by their number.
+function Sealed.ReachWaysOff()
+	local off = {}
+	for way = 2, #WAYS do
+		if wayOff[way] then
+			off[#off + 1] = way
+		end
+	end
+	return off
 end
 
 -- For /pug status: what the game says of a unit that decides whether it is asked about at all,

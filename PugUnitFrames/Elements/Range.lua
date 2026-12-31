@@ -13,8 +13,12 @@ local ADDON, ns = ...
 -- them, someone who can be helped while one of the helping spells does, and beyond it they fade.
 -- Where none of the spells can tell (a class with nothing to cast on a friend, a corpse) the
 -- frame stays in full until the unit is too far away for the game to draw it at all, which is at
--- about a hundred yards. /pug status says which spells are asked about, what the game answers,
--- and why a spell is not asked about the target.
+-- about a hundred yards.
+--
+-- None of this can be tried outside the game, so /pug status says all of it: which spells are
+-- asked about, what the game answers and by which way of asking, why a spell is not asked about
+-- the target, and in a line of its own what the frame's own looks came to, the last one and
+-- those of the last fight.
 local Frame, Sealed = ns.Frame, ns.Sealed
 local L = ns.L
 local GROUPED = ns.Defaults.GROUPED
@@ -256,10 +260,15 @@ Range.reach = CLASS_REACH -- for the test suite
 ---------------------------------------------------------------------------
 -- The spells that are asked about
 ---------------------------------------------------------------------------
--- Of each spell of the class's two lists, the first rank the player knows: every rank is a
--- spell of its own on this client. Worked out when first wanted, and again after the player's
--- spells have changed (the game says so). A list that came out empty is not kept for long: the
--- game may have been asked before it had the player's spells at all.
+-- Of each spell of the class's two lists, the ranks the player knows, the highest first: every
+-- rank is a spell of its own on this client, and the highest is the one a player casts. Each is
+-- a question: the ranks, and which of them is being asked about. The game is asked about the
+-- highest, and where it has no answer about that one the next look asks about the next
+-- (Sealed.lua). Up to 0.3.23 it was the lowest rank the player knew, and no other.
+--
+-- Worked out when first wanted, and again after the player's spells have changed (the game says
+-- so). A list that came out empty is not kept for long: the game may have been asked before it
+-- had the player's spells at all.
 local LOOK_FOR_SPELLS = 5 -- seconds an empty list is believed
 local known
 
@@ -272,11 +281,14 @@ local function Known()
 		local lists = CLASS_REACH[Sealed.PlayerClassFile() or ""]
 		for kind, into in pairs({ attack = attack, help = help }) do
 			for _, ranks in ipairs(lists and lists[kind] or {}) do
-				for _, spell in ipairs(ranks) do
-					if C_SpellBook.IsSpellKnown(spell) then
-						into[#into + 1] = spell
-						break
+				local spells = {}
+				for index = #ranks, 1, -1 do
+					if C_SpellBook.IsSpellKnown(ranks[index]) then
+						spells[#spells + 1] = ranks[index]
 					end
+				end
+				if #spells > 0 then
+					into[#into + 1] = { spells = spells, at = 1 }
 				end
 			end
 		end
@@ -285,12 +297,71 @@ local function Known()
 	return known
 end
 
+---------------------------------------------------------------------------
+-- Where a spell stands
+---------------------------------------------------------------------------
+-- Two of the ways the game can be asked about a spell's reach go by where the spell stands: in
+-- the spell book, and on an action bar. Sealed.lua asks for this only once the plain ways have
+-- had no answer. The place in the book holds until the player's spells change; a button can be
+-- moved at any time, so that one is looked for again after a while. A lookup the game answers
+-- with an error is said, like any error, and not made again this session.
+local BAR_FOR = 5 -- seconds a button's place is believed
+local places = {} -- [spell] = { slot =, bank =, bar =, barAt = }
+local lookups = { book = true, bar = true }
+
+local function FindInBook(spell)
+	-- Hidden places count: the book does not show the lower ranks of a spell.
+	return C_SpellBook.FindSpellBookSlotForSpell(spell, true)
+end
+
+local function FindOnBars(spell)
+	local slots = C_ActionBar.FindSpellActionButtons(spell)
+	return slots and slots[1]
+end
+
+local function Place(spell)
+	local place = places[spell]
+	if not place then
+		place = {}
+		places[spell] = place
+		if lookups.book and C_SpellBook.FindSpellBookSlotForSpell then
+			local fine, slot, bank = ns.Try(FindInBook, spell)
+			if fine then
+				place.slot, place.bank = slot, bank
+			else
+				lookups.book = false
+			end
+		end
+	end
+	local now = GetTime()
+	if not lookups.bar then
+		place.bar = nil
+	elseif C_ActionBar and C_ActionBar.FindSpellActionButtons and (not place.barAt or now - place.barAt >= BAR_FOR) then
+		place.barAt = now
+		local fine, slot = ns.Try(FindOnBars, spell)
+		if fine then
+			place.bar = slot
+		else
+			place.bar, lookups.bar = nil, false
+		end
+	end
+	return place
+end
+
 local function Forget()
 	known = nil
+	places = {}
 end
 ns.On("SPELLS_CHANGED", Forget)
 ns.On("LEARNED_SPELL_IN_SKILL_LINE", Forget)
 ns.On("PLAYER_ENTERING_WORLD", Forget)
+
+-- How many fights there have been: what the looks of a fight came to is counted for
+-- /pug status, fight by fight.
+local fights = 0
+ns.On("PLAYER_REGEN_DISABLED", function()
+	fights = fights + 1
+end)
 
 ---------------------------------------------------------------------------
 -- The element
@@ -305,9 +376,7 @@ local function InFull(frame)
 	frame.body.shadow.holder:SetAlpha(1)
 end
 
--- A target's or a focus's frame is looked at again and again. Should that ever go wrong it is
--- said once, like any error, and the looking ends: the frame then stays in full, which is how
--- it was before there was any fading.
+-- A target's or a focus's frame is looked at again and again while it is up.
 local function OnUpdate(self, elapsed)
 	self.since = self.since + elapsed
 	if self.since < LOOK_AGAIN then
@@ -315,11 +384,11 @@ local function OnUpdate(self, elapsed)
 	end
 	self.since = 0
 	local frame = self.frame
-	self.again = true -- a look by the clock, at the same unit as the last one
-	if frame.unit and not ns.Try(Range.Update, frame, frame.unit) then
-		self.failed = true
-		self:Hide()
-		InFull(frame)
+	-- After a look that went wrong the clock rests: see Range.Update.
+	if frame.unit and not self.failed then
+		self.again = true -- a look by the clock, at the same unit as the last one
+		self.looks = self.looks + 1
+		Range.Update(frame, frame.unit)
 	end
 end
 
@@ -331,6 +400,8 @@ function Range.Create(frame)
 	local watch = CreateFrame("Frame", nil, frame.body)
 	watch.frame = frame
 	watch.since = 0
+	watch.looks = 0    -- looks by the clock
+	watch.failures = 0 -- looks that went wrong
 	watch.fading = { frame.body, frame.body.shadow.holder }
 	watch:SetScript("OnUpdate", OnUpdate)
 	frame.reach = watch
@@ -338,32 +409,60 @@ end
 
 function Range.Layout(frame, cfg, on)
 	if frame.reach then
-		frame.reach:SetShown(on and not frame.reach.failed)
+		frame.reach:SetShown(on)
 	end
 	if not on then
 		InFull(frame)
 	end
 end
 
+-- One look at a target or a focus: draws what the game says, and keeps what it found for
+-- /pug status (which of the four it came to, when, and for a fight how often each).
+local function Look(frame, unit, watch)
+	local spells = Known()
+	-- A look by the clock that finds the unit out of reach, after one that found it within
+	-- reach, does not fade it until that has lasted (FAR_FOR). Any other look draws what it
+	-- finds: the first at a new target, and one that finds the unit within reach again.
+	local again, now = watch.again, GetTime()
+	watch.again = nil
+	local hold = (again and watch.near and (watch.farSince == nil or now - watch.farSince < FAR_FOR)) or false
+	local verdict = Sealed.ReachToAlpha(watch.fading, unit, spells.attack, spells.help, 1, ns.db.farAlpha, hold, Place)
+	local held = verdict == "far" and hold
+	if held then
+		watch.farSince = watch.farSince or now
+	else
+		watch.near, watch.farSince = verdict == "near", nil
+	end
+	watch.verdict, watch.held = verdict, held
+	if InCombatLockdown() then
+		local fight = watch.fight
+		if not fight or fight.number ~= fights then
+			fight = { number = fights, near = 0, far = 0, open = 0, sealed = 0 }
+			watch.fight = fight
+		end
+		fight[verdict] = fight[verdict] + 1
+	end
+end
+
+-- A look that goes wrong is said, like any error, and leaves the frame in full, which is how it
+-- was before there was any fading. The clock then rests, so that the error is not raised five
+-- times a second, until the frame is drawn for another reason (a new target, a change of
+-- settings): that look is made, and if it goes well the clock goes on. Up to 0.3.23 the looking
+-- ended for good with the first error, and a frame that never fades again says nothing of why.
 function Range.Update(frame, unit)
 	local watch = frame.reach
 	if not watch then
 		Sealed.RangeToAlpha(frame.body, unit, 1, ns.db.farAlpha)
 		Sealed.RangeToAlpha(frame.body.shadow.holder, unit, 1, ns.db.farAlpha)
-	elseif not watch.failed then
-		local spells = Known()
-		-- A look by the clock that finds the unit out of reach, after one that found it within
-		-- reach, does not fade it until that has lasted (FAR_FOR). Any other look draws what it
-		-- finds: the first at a new target, and one that finds the unit within reach again.
-		local again, now = watch.again, GetTime()
-		watch.again = nil
-		local hold = (again and watch.near and (watch.farSince == nil or now - watch.farSince < FAR_FOR)) or false
-		local verdict = Sealed.ReachToAlpha(watch.fading, unit, spells.attack, spells.help, 1, ns.db.farAlpha, hold)
-		if verdict == "far" and hold then
-			watch.farSince = watch.farSince or now
-		else
-			watch.near, watch.farSince = verdict == "near", nil
-		end
+		return
+	end
+	watch.at = GetTime()
+	local fine = ns.Try(Look, frame, unit, watch)
+	watch.failed = not fine
+	if not fine then
+		watch.failures = watch.failures + 1
+		watch.again, watch.near, watch.farSince, watch.verdict = nil, nil, nil, nil
+		InFull(frame)
 	end
 end
 
@@ -378,18 +477,27 @@ end
 -- A dash has a reason, and the line says it. The first report from the game (a hunter, 0.3.20)
 -- was four dashes and nothing else, which left open whether the target had been a friend, a
 -- corpse or too far away to be drawn, and so what the game would have answered for an enemy.
+--
+-- An answer that only came by another way of asking than the first says which, after it.
 function Range.Status()
 	local spells, names = Known(), {}
+	local ways = { nil, L["asked without a unit"], L["asked of the spell book"], L["asked of an action button"] }
 	local words = { yes = L["yes"], no = L["no"], unasked = "-", nothing = L["no answer"], sealed = L["sealed"] }
 	local targeted = UnitExists("target")
-	local asked = 0
+	local asked, answered = 0, 0
 	for _, kind in ipairs({ "attack", "help" }) do
-		for index, answer in ipairs(Sealed.ReachAnswers("target", kind, spells[kind])) do
-			local spell = spells[kind][index]
+		local answers, answeredBy = Sealed.ReachAnswers("target", kind, spells[kind], Place)
+		for index, answer in ipairs(answers) do
+			local question = spells[kind][index]
+			local spell = question.spells[question.at]
 			local name = C_Spell.GetSpellName(spell) or tostring(spell)
-			names[#names + 1] = targeted and name .. " " .. words[answer] or name
+			local way = ways[answeredBy[index] or 1]
+			names[#names + 1] = targeted and name .. " " .. words[answer] .. (way and " [" .. way .. "]" or "") or name
 			if answer ~= "unasked" then
 				asked = asked + 1
+				if answer ~= "nothing" then
+					answered = answered + 1
+				end
 			end
 		end
 	end
@@ -417,12 +525,61 @@ function Range.Status()
 		end
 		if asked == 0 then
 			notes[#notes + 1] = L["no spell here can measure this target: it fades only out of sight"]
+		elseif answered == 0 then
+			notes[#notes + 1] = L["the game has no answer about this target: it fades only out of sight"]
 		end
+	end
+	for _, way in ipairs(Sealed.ReachWaysOff()) do
+		notes[#notes + 1] = L["not asked any more after an error:"] .. " " .. ways[way]
 	end
 	if not (units.target.enabled and units.target.range or units.focus.enabled and units.focus.range) then
 		notes[#notes + 1] = L["switched off"]
 	end
 	return table.concat(names, ", ") .. (#notes > 0 and " (" .. table.concat(notes, ", ") .. ")" or "")
+end
+
+-- What the fading itself last came to on the target's frame or the focus's (`kind`), for a line
+-- of its own in /pug status: how the frame is drawn and why, how often it has been looked at by
+-- the clock and how long ago, and what the looks of the last fight came to. The answers of the
+-- line above are the game's at the moment the command is typed, which is seldom the moment that
+-- matters: a player types it standing still, after the fight. This is the frame's own record.
+-- Returns nil where the frame's fading is switched off.
+function Range.FadeStatus(kind)
+	local cfg = ns.db.units[kind]
+	local frame = ns.Units.Get(kind)
+	local watch = frame and frame.reach
+	if not (cfg.enabled and cfg.range and watch and frame.active.Range) then
+		return nil
+	end
+	local states = {
+		near = L["in full, within reach"],
+		held = L["in full, only just out of reach"],
+		far = L["faded to %d%%, out of reach"]:format(math.floor(ns.db.farAlpha * 100 + 0.5)),
+		open = L["no spell can tell: in full, or for a member of the group as the game judges it"],
+		sealed = L["as the game chooses, by answers it seals"],
+	}
+	local parts = {}
+	if watch.failed then
+		parts[#parts + 1] = L["in full: the look went wrong"]
+	elseif not frame:IsVisible() or not watch.verdict then
+		parts[#parts + 1] = L["not on screen"]
+	else
+		parts[#parts + 1] = states[watch.held and "held" or watch.verdict]
+	end
+	if watch.at then
+		parts[#parts + 1] = L["looks by the clock: %d, last look %.1f s ago"]:format(watch.looks, GetTime() - watch.at)
+	else
+		parts[#parts + 1] = L["not looked at yet"]
+	end
+	local fight = watch.fight
+	if fight then
+		parts[#parts + 1] = L["in the last fight: within reach %d, out of reach %d, nothing could tell %d, chosen by the game %d"]:format(
+			fight.near, fight.far, fight.open, fight.sealed)
+	end
+	if watch.failures > 0 then
+		parts[#parts + 1] = L["looks that went wrong: %d"]:format(watch.failures)
+	end
+	return table.concat(parts, "; ")
 end
 
 Frame.Register(Range)

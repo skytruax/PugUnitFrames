@@ -277,7 +277,9 @@ end)
 Test("health text is written by the game from the sealed numbers, in every style", function()
 	local ns = Login()
 	local cfg, text = ns.db.units.player, PugUnitFrames_player.texts.health
-	local expected = { value = "4,000", short = "4,000", percent = "80%", both = "4,000  80%", max = "4,000 / 5,000", deficit = "1000" }
+	local expected = {
+		value = "4,000", short = "4,000", percent = "80%", both = "4,000  80%", percentShort = "80%  4,000", max = "4,000 / 5,000", deficit = "1000",
+	}
 	for style, written in pairs(expected) do
 		cfg.healthText = style
 		ns.Refresh()
@@ -301,6 +303,66 @@ Test("health text is written by the game from the sealed numbers, in every style
 	cfg.healthText = "short"
 	ns.Refresh()
 	Equal("1234K", Value(text.text))
+end)
+
+Test("the power number has the health number's styles, short and percent both ways round among them", function()
+	-- A player's wish: "short and percent" as a text option for the power text too, and "a
+	-- reversed option", "percent and short".
+	local ns = Login()
+	local cfg, text = ns.db.units.player, PugUnitFrames_player.texts.power
+	local expected = {
+		value = "3,000", short = "3,000", percent = "75%", both = "3,000  75%", percentShort = "75%  3,000", max = "3,000 / 4,000",
+	}
+	for style, written in pairs(expected) do
+		cfg.powerText = style
+		ns.Refresh()
+		Sealed(text.text, style .. " text")
+		Equal(written, Value(text.text), style)
+	end
+	cfg.powerText = "none"
+	ns.Refresh()
+	False(text:IsShown(), "no power text when switched off")
+	-- A long number in its short form, with the share before it.
+	M.units.player.power, M.units.player.powerMax = 1234567, 2000000
+	cfg.powerText = "percentShort"
+	ns.Refresh()
+	Equal("62%  1234K", Value(text.text))
+	-- The number follows the power as it changes.
+	M.units.player.power = 500000
+	M.Fire("UNIT_POWER_UPDATE", "player")
+	Equal("25%  500K", Value(text.text))
+	-- The settings know the styles: both ways round on both numbers, "what is missing" on health alone.
+	Equal("none value short percent both percentShort max deficit", table.concat(ns.Defaults.UnitSpec("player", "healthText").choices, " "))
+	Equal("none value short percent both percentShort max", table.concat(ns.Defaults.UnitSpec("player", "powerText").choices, " "))
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("the options offer the new styles for both numbers, each after the one it turns round", function()
+	local ns = Login()
+	Settings.OpenToCategory(ns.Options.framesCategory:GetID())
+	local page = ns.Options.pages.frames
+	page.sections.text:Click()
+	for _, key in ipairs({ "healthText", "powerText" }) do
+		local choice = page.controls[key]
+		True(choice:IsShown(), key)
+		ns.db.units.player[key] = "percent"
+		ns.Refresh()
+		ns.Options.Sync()
+		Equal("Percent (87%)", choice.children[1]:GetText())
+		choice.children[1]:Click("LeftButton")
+		Equal("both", ns.db.units.player[key])
+		Equal("Short and percent", choice.children[1]:GetText(), key)
+		choice.children[1]:Click("LeftButton")
+		Equal("percentShort", ns.db.units.player[key])
+		Equal("Percent and short", choice.children[1]:GetText(), key)
+		choice.children[1]:Click("LeftButton")
+		Equal("max", ns.db.units.player[key])
+		choice.children[1]:Click("RightButton")
+		Equal("percentShort", ns.db.units.player[key], "and back with the other button")
+	end
+	Equal("75%  3,000", Value(PugUnitFrames_player.texts.power.text), "drawn at once")
+	Equal("80%  4,000", Value(PugUnitFrames_player.texts.health.text))
+	Equal(0, #ns.GetProblems())
 end)
 
 Test("a health change redraws the bar and the text", function()
@@ -4126,6 +4188,21 @@ Test("a low plate has one line: the name has the whole bar, or what the numbers'
 	cfg.healthText = "both"
 	ns.Refresh()
 	Near(-(4 + frame.barWidth * 0.46), texts.name.anchors[2][4], "two numbers have a larger share")
+	cfg.healthText = "percentShort"
+	ns.Refresh()
+	Near(-(4 + frame.barWidth * 0.46), texts.name.anchors[2][4], "the same two the other way round as well")
+	-- A power number beside the name, on a plate with no health number and no bar to hold it.
+	cfg.healthText, cfg.powerText = "none", "percent"
+	ns.Refresh()
+	Equal(frame.health, texts.power.anchors[1][2], "the power number at the end of the line")
+	Near(-(4 + frame.barWidth * 0.30), texts.name.anchors[2][4], "one number")
+	for _, style in ipairs({ "both", "percentShort", "max" }) do
+		cfg.powerText = style
+		ns.Refresh()
+		Near(-(4 + frame.barWidth * 0.46), texts.name.anchors[2][4], style .. ": two numbers")
+	end
+	cfg.healthText, cfg.powerText = "both", "none"
+	ns.Refresh()
 
 	cfg.level, cfg.powerText = true, "value"
 	ns.Refresh()
@@ -8025,7 +8102,7 @@ Test("/pug status tells a hunter why a target is not measured: a friend, a corps
 	Equal(0, #ns.GetProblems())
 end)
 
-Test("of each spell the first rank the player knows is asked about, and a spell learned later counts from then on", function()
+Test("of each spell the highest rank the player knows is asked about, and a spell learned later counts from then on", function()
 	-- Each rank of a spell is a spell of its own. A mage who knows only the second rank of
 	-- Fireball is measured by that one.
 	local ns = R.Login("MAGE", { R.FIREBALL_2 })
@@ -8034,13 +8111,16 @@ Test("of each spell the first rank the player knows is asked about, and a spell 
 	Equal(1, frame.body.alpha, "the second rank reaches")
 	R.At(36)
 	Near(far, frame.body.alpha)
-	-- With two ranks known it is still one question a look, about the first of them.
+	-- With two ranks known it is still one question a look, about the higher of them: the one
+	-- a player casts. (Up to 0.3.23 it was the lower.)
 	M.knownSpells[R.FIREBALL] = true
 	M.Fire("SPELLS_CHANGED")
 	M.Advance(0.25)
-	local asks = M.reachAsks
+	local asks, first, second = M.reachAsks, M.reachAsked[R.FIREBALL], M.reachAsked[R.FIREBALL_2]
 	M.Advance(0.25)
 	Equal(asks + 1, M.reachAsks, "one spell, one question")
+	Equal(second + 1, M.reachAsked[R.FIREBALL_2], "about the second rank")
+	Equal(first, M.reachAsked[R.FIREBALL], "and not about the first")
 	M.knownSpells[R.FIREBALL] = nil
 	M.Fire("SPELLS_CHANGED")
 
@@ -8200,7 +8280,9 @@ Test("a spell the game answers for in the open counts beside one it seals", func
 	Equal(0, #M.luaErrors)
 end)
 
-Test("a look at the target's range that goes wrong is said once, ends the looking and leaves the frame in full", function()
+Test("a look at the target's range that goes wrong is said, leaves the frame in full, and is tried again when the frame is drawn anew", function()
+	-- Up to 0.3.23 the first error ended the looking for the rest of the session, and a frame
+	-- that never fades again says nothing of why.
 	local ns = R.Login("MAGE", { R.FIREBALL })
 	local frame, far = PugUnitFrames_target, ns.db.farAlpha
 	Target(R.Enemy(60))
@@ -8213,16 +8295,39 @@ Test("a look at the target's range that goes wrong is said once, ends the lookin
 	local errors = #M.luaErrors
 	M.Advance(1)
 	M.Advance(1)
+	Equal(errors, #M.luaErrors, "the clock rests: the error is not raised five times a second")
+	True(frame.reach:IsShown())
+	-- The frame's own line says it. (The line of answers above it cannot be had: one more error.)
+	R.Status()
+	True(Printed("Fading of the target: in full: the look went wrong; looks by the clock: 1, last look 2.0 s ago; looks that went wrong: 1."))
+	errors = #M.luaErrors
+	-- A new target, and the frames laid out again: each time the look is tried, and said again.
 	Target(R.Enemy(70, { name = "Wolf" }))
-	ns.Refresh()
-	False(frame.reach:IsShown(), "the looking stays ended when the frames are laid out again")
-	M.Advance(1)
-	Equal(errors, #M.luaErrors, "once: not at every look, a new target or a change of settings")
+	Equal(errors + 1, #M.luaErrors, "tried again at a new target")
 	Equal(1, frame.body.alpha)
-	-- The focus's frame has its own looking, which goes on.
+	errors = #M.luaErrors
+	ns.Refresh()
+	True(#M.luaErrors > errors, "and when the frames are laid out again")
+	Equal(1, #ns.GetProblems(), "the same error, counted")
+	errors = #M.luaErrors
+	M.Advance(1)
+	Equal(errors, #M.luaErrors, "between those the clock rests")
+	-- The game answers again: the next time the frame is drawn the looking goes on.
+	M.reachFails = false
+	Target(R.Enemy(60, { name = "Boar" }))
+	Near(far, frame.body.alpha, "measured again")
+	R.At(20)
+	Equal(1, frame.body.alpha, "and by the clock again")
+	R.Status()
+	True(frame.reach.failures >= 3, "every look that went wrong is counted")
+	True(Printed(("Fading of the target: in full, within reach; looks by the clock: 5, last look 0.0 s ago; looks that went wrong: %d."):format(frame.reach.failures)))
+	-- The focus's frame has its own looking.
+	M.reachFails = true
+	M.Advance(0.25)
 	M.reachFails = false
 	Focus(R.Enemy(60, { name = "Focus" }))
-	Near(far, PugUnitFrames_focus.body.alpha, "the focus's frame is not the worse for it")
+	Near(far, PugUnitFrames_focus.body.alpha, "the focus's frame is not the worse for the target's")
+	Equal(1, frame.body.alpha, "while the target's waits to be drawn anew")
 	M.luaErrors = {} -- expected in this scenario
 end)
 
@@ -8293,7 +8398,7 @@ Test("/pug status names the spells the range is measured by, and what the game s
 	M.spells[R.INTELLECT].reach = nil
 	M.printed = {}
 	SlashCmdList.PUGUNITFRAMES("status")
-	True(Printed("Range of target and focus: Fireball -, Frostbolt -, Arcane Intellect no answer (the target cannot be attacked)."))
+	True(Printed("Range of target and focus: Fireball -, Frostbolt -, Arcane Intellect no answer (the target cannot be attacked, the game has no answer about this target: it fades only out of sight)."))
 	M.spells[R.INTELLECT].reach = 30
 
 	-- Switched off on both frames, the line still says what would be asked.
@@ -8378,6 +8483,318 @@ Test("a list of spells that came out empty is worked out again a few seconds lat
 	True(M.spellAsks > asks, "but at the game's word it is")
 	Near(far, frame.body.alpha)
 	Equal(0, #ns.GetProblems())
+end)
+
+---------------------------------------------------------------------------
+-- The range since 0.3.24: every way of asking, the highest rank, the frame's own record
+---------------------------------------------------------------------------
+-- The same hunter on 0.3.21 to 0.3.23: "It always fades out at 99y." A hundred yards is where
+-- the game stops drawing a unit, so the frame had stayed in full for as long as the unit was in
+-- sight, which is what comes of a game that has no answer about the spells it is asked about.
+-- What this section sets up is in R, above.
+function R.Status()
+	M.printed = {}
+	SlashCmdList.PUGUNITFRAMES("status")
+end
+
+Test("a rank the game has no answer about gives way to the next one, look by look, and the one that answers is kept", function()
+	local ns = R.Login("MAGE", { R.FIREBALL, R.FIREBALL_2 })
+	local frame, far = PugUnitFrames_target, ns.db.farAlpha
+	M.reachMute[R.FIREBALL_2] = true
+	Target(R.Enemy(60))
+	Equal(1, Value(frame.body.alpha), "no answer about the second rank: nothing can tell yet")
+	True(M.reachAsked[R.FIREBALL_2] > 0, "the higher rank was asked about first")
+	Equal(nil, M.reachAsked[R.FIREBALL], "and the lower one not in the same look")
+	M.Advance(0.25)
+	Near(far, frame.body.alpha, "the next look asks about the first rank, which answers: beyond it")
+	local second = M.reachAsked[R.FIREBALL_2]
+	M.Advance(0.25)
+	M.Advance(0.25)
+	Equal(second, M.reachAsked[R.FIREBALL_2], "the rank that answers is kept: the other is not asked about again")
+	R.At(20)
+	Equal(1, frame.body.alpha, "and it measures like any other")
+	-- The other way round: the rank that answered falls silent, and the other one speaks.
+	M.reachMute[R.FIREBALL_2], M.reachMute[R.FIREBALL] = nil, true
+	M.units.target.distance = 60
+	R.Status()
+	True(Printed("Range of target and focus: Fireball no answer (the game has no answer about this target: it fades only out of sight)."),
+		"/pug status asks about the rank that is being asked about")
+	M.Advance(0.25)
+	Equal(1, Value(frame.body.alpha), "for one look nothing can tell: the command did not move on to the other rank")
+	M.Advance(0.25)
+	Near(far, frame.body.alpha, "then the second rank is asked about again")
+	R.Status()
+	True(Printed("Range of target and focus: Fireball no."))
+	second = M.reachAsked[R.FIREBALL]
+	M.Advance(0.25)
+	Equal(second, M.reachAsked[R.FIREBALL], "the silent rank is not gone back to")
+	-- A spell with one rank and no answer has nowhere to turn.
+	M.reachMute[R.FIREBALL_2] = true
+	M.knownSpells[R.FIREBALL] = nil
+	M.Fire("SPELLS_CHANGED")
+	R.At(60)
+	Equal(1, Value(frame.body.alpha), "no rank answers: in full")
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.luaErrors)
+end)
+
+Test("the helping spells turn to another rank as the attacks do", function()
+	local ns = R.Login("PRIEST", { R.SMITE, R.LESSER_HEAL })
+	local LESSER_HEAL_2 = 2052
+	M.spells[LESSER_HEAL_2] = { name = "Lesser Heal", reach = 40, helpful = true }
+	M.knownSpells[LESSER_HEAL_2] = true
+	M.Fire("SPELLS_CHANGED")
+	local frame, far = PugUnitFrames_target, ns.db.farAlpha
+	M.reachMute[LESSER_HEAL_2] = true
+	Target(R.Friend(60))
+	Equal(1, Value(frame.body.alpha), "no answer about the second rank of Lesser Heal: nothing can tell yet")
+	M.Advance(0.25)
+	Near(far, frame.body.alpha, "the first rank answers: a friend beyond forty yards")
+	R.At(30)
+	Equal(1, frame.body.alpha)
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.luaErrors)
+end)
+
+Test("a game that answers only where no unit is named still fades the target, and a focus is never asked about that way", function()
+	local ns = R.Login("MAGE", { R.FIREBALL })
+	local frame, far = PugUnitFrames_target, ns.db.farAlpha
+	M.reachOnlyBy = "target"
+	Target(R.Enemy(60))
+	Near(far, frame.body.alpha, "sixty yards: faded, by the answer that came with no unit named")
+	PlainValue(frame.body.alpha)
+	R.At(20)
+	Equal(1, frame.body.alpha, "and within reach")
+	True(M.reachWayAsks.target > 0, "asked the way Blizzard's own bar asks")
+	Equal(0, M.reachWayAsks.book, "an answer ends the asking: the spell book was not asked")
+	R.Status()
+	True(Printed("Range of target and focus: Fireball yes [asked without a unit]."), "the line says which way answered")
+	-- With no unit named the game speaks of the target: nothing is learned that way of a focus.
+	Target(nil)
+	Focus(R.Enemy(60))
+	local asked = M.reachWayAsks.target
+	M.Advance(1)
+	M.Advance(1)
+	Equal(asked, M.reachWayAsks.target, "the focus is not asked about with no unit named")
+	Equal(1, Value(PugUnitFrames_focus.body.alpha), "so nothing can tell, and it stays in full")
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.luaErrors)
+end)
+
+Test("a game that answers only for a place in the spell book fades the target and the focus by it, a rank the book hides included", function()
+	local ns = R.Login("MAGE", { R.FIREBALL, R.FIREBALL_2 })
+	local frame, focus, far = PugUnitFrames_target, PugUnitFrames_focus, ns.db.farAlpha
+	M.reachOnlyBy = "book"
+	Target(R.Enemy(60))
+	Near(far, frame.body.alpha, "sixty yards: faded, by what the spell book says")
+	R.At(20)
+	Equal(1, frame.body.alpha)
+	Focus(R.Enemy(60, { name = "Boar" }))
+	Near(far, focus.body.alpha, "the book is asked about any unit")
+	R.Status()
+	True(Printed("Range of target and focus: Fireball yes [asked of the spell book]."))
+	Equal(0, M.reachWayAsks.bar, "an answer ends the asking: no button was asked")
+	-- The book does not show a lower rank. It is found there all the same.
+	M.reachMute[R.FIREBALL_2] = true
+	M.Advance(0.25) -- the second rank has no answer now: the next look asks about the first
+	R.At(60)
+	Near(far, frame.body.alpha, "the first rank, hidden in the book, answers")
+	R.At(20)
+	Equal(1, frame.body.alpha)
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.luaErrors)
+end)
+
+Test("a game that answers only for a button on the action bars: a spell that has one measures, and a moved button is found again", function()
+	local ns = R.Login("MAGE", { R.FIREBALL, R.FROSTBOLT })
+	local frame, far = PugUnitFrames_target, ns.db.farAlpha
+	M.reachOnlyBy = "bar"
+	M.bars[5] = R.FIREBALL
+	Target(R.Enemy(60))
+	Near(far, frame.body.alpha, "sixty yards: faded, by what Fireball's button says")
+	R.At(33)
+	Equal(1, frame.body.alpha, "Fireball reaches; Frostbolt, on no button, has no answer")
+	R.Status()
+	True(Printed("Range of target and focus: Fireball yes [asked of an action button], Frostbolt no answer."))
+	-- The bars are not searched at every look.
+	local looks = M.barLooks
+	M.Advance(0.25)
+	M.Advance(0.25)
+	Equal(looks, M.barLooks, "a button's place is believed for a while")
+	-- The player moves the button: it is found again a few seconds later.
+	M.bars[5], M.bars[12] = nil, R.FIREBALL
+	R.At(60)
+	Equal(1, Value(frame.body.alpha), "the old place has no answer: for a moment nothing can tell")
+	M.Advance(5)
+	Near(far, frame.body.alpha, "found on its new button")
+	True(M.barLooks > looks, "the bars were searched again")
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.luaErrors)
+end)
+
+Test("a way of asking that raises an error is said once and left alone, and the other ways go on", function()
+	local ns = R.Login("MAGE", { R.FIREBALL })
+	local frame, far = PugUnitFrames_target, ns.db.farAlpha
+	M.reachOnlyBy = "bar"
+	M.bars[1] = R.FIREBALL
+	M.bookRangeFails = true
+	Target(R.Enemy(60))
+	Near(far, frame.body.alpha, "the button still answers: faded")
+	Equal(1, #ns.GetProblems(), "the spell book's error is on record")
+	local asks, errors = M.reachWayAsks.book, #M.luaErrors
+	Equal(1, asks)
+	R.At(20)
+	Equal(1, frame.body.alpha)
+	Equal(asks, M.reachWayAsks.book, "the spell book is not asked again")
+	Equal(errors, #M.luaErrors, "and the error is not raised again")
+	R.Status()
+	True(Printed("Range of target and focus: Fireball yes [asked of an action button] (not asked any more after an error: asked of the spell book)."))
+	M.luaErrors = {} -- expected in this scenario
+end)
+
+Test("a spell book that cannot be searched and a button that cannot be asked are each said once, and what is left still measures", function()
+	local ns = R.Login("MAGE", { R.FIREBALL, R.FROSTBOLT })
+	local frame, far = PugUnitFrames_target, ns.db.farAlpha
+	M.reachOnlyBy = "bar"
+	M.bars[1] = R.FIREBALL
+	M.bookFails = true
+	Target(R.Enemy(60))
+	Near(far, frame.body.alpha, "the button answers")
+	Equal(1, #ns.GetProblems(), "the search that failed is on record")
+	Equal(1, M.bookSearches, "the book was searched once: not again for Frostbolt, in the same look")
+	local errors = #M.luaErrors
+	R.At(20)
+	Equal(1, frame.body.alpha)
+	Equal(errors, #M.luaErrors, "nor at any later look")
+	Equal(1, M.bookSearches)
+	-- Now the button cannot be asked.
+	M.barFails = true
+	M.units.target.distance = 60
+	M.Advance(0.25)
+	Equal(2, #ns.GetProblems())
+	Equal(1, Value(frame.body.alpha), "nothing answers any more: in full")
+	errors = #M.luaErrors
+	M.Advance(1)
+	M.Advance(1)
+	Equal(errors, #M.luaErrors, "said once")
+	R.Status()
+	True(Printed("(the game has no answer about this target: it fades only out of sight, not asked any more after an error: asked of an action button)."))
+	M.luaErrors = {} -- expected in this scenario
+end)
+
+Test("a spell's place in the book is looked up again when the player's spells change, and bars that cannot be searched are said once", function()
+	local ns = R.Login("MAGE", { R.FIREBALL })
+	local frame, far = PugUnitFrames_target, ns.db.farAlpha
+	M.reachOnlyBy = "book"
+	Target(R.Enemy(33))
+	Equal(1, frame.body.alpha, "Fireball reaches, by its place in the book")
+	local searches = M.bookSearches
+	R.At(33)
+	Equal(searches, M.bookSearches, "a place in the book is kept: not searched for at every look")
+	-- Frostbolt is learned, and stands before Fireball in the book: Fireball's place has moved.
+	M.knownSpells[R.FROSTBOLT] = true
+	M.Fire("SPELLS_CHANGED")
+	R.At(33)
+	Equal(1, frame.body.alpha, "Fireball still reaches: it is asked about where it stands now")
+	R.At(36)
+	Near(far, frame.body.alpha)
+	Equal(0, #ns.GetProblems())
+	-- Nothing answers but a button, and the bars cannot be searched.
+	M.reachOnlyBy = "bar"
+	M.bars[3] = R.FIREBALL
+	M.barSearchFails = true
+	M.Fire("SPELLS_CHANGED")
+	R.At(20)
+	Equal(1, Value(frame.body.alpha), "no button can be found: nothing can tell")
+	Equal(1, #ns.GetProblems(), "the search that failed is on record")
+	local errors, looks = #M.luaErrors, M.barLooks
+	M.Advance(6)
+	M.Advance(6)
+	Equal(errors, #M.luaErrors, "said once")
+	Equal(looks, M.barLooks, "and the bars are not searched again")
+	M.luaErrors = {} -- expected in this scenario
+end)
+
+Test("/pug status says so when the game has no answer about a target it is asked about", function()
+	-- What the hunter's game is taken to have done: a living enemy in sight, and no answer.
+	local ns = R.Login("HUNTER", { R.AUTO_SHOT, R.ARCANE_SHOT, R.RAPTOR_STRIKE })
+	M.reachOnlyBy = "bar" -- and nothing on a button: no answer, whichever way it is asked
+	Target(R.Enemy(50))
+	M.Advance(1)
+	Equal(1, Value(PugUnitFrames_target.body.alpha), "nothing can tell: in full")
+	R.Status()
+	True(Printed("Range of target and focus: Auto Shot no answer, Arcane Shot no answer, Raptor Strike no answer (the game has no answer about this target: it fades only out of sight)."))
+	True(Printed("Fading of the target: no spell can tell: in full, or for a member of the group as the game judges it; looks by the clock: 1, last look 0.0 s ago."))
+	-- Out of sight it fades, as before.
+	M.units.target.visible = false
+	M.Advance(0.25)
+	Near(ns.db.farAlpha, PugUnitFrames_target.body.alpha)
+	Equal(0, #ns.GetProblems())
+end)
+
+Test("/pug status says what the fading itself last found, and what the looks of the last fight came to", function()
+	local ns = R.Login("MAGE", { R.FIREBALL })
+	R.Status()
+	True(Printed("Fading of the target: not on screen; not looked at yet."), "no target yet")
+	True(Printed("Fading of the focus: not on screen; not looked at yet."), "and no focus")
+	Target(R.Enemy(20))
+	R.Status()
+	True(Printed("Fading of the target: in full, within reach; looks by the clock: 0, last look 0.0 s ago."), "drawn as the target was picked")
+	R.At(20)
+	R.Status()
+	True(Printed("Fading of the target: in full, within reach; looks by the clock: 4, last look 0.0 s ago."))
+	M.units.target.distance = 60
+	M.Advance(0.25)
+	R.Status()
+	True(Printed("Fading of the target: in full, only just out of reach; looks by the clock: 5, last look 0.0 s ago."))
+	R.At(60)
+	M.now = M.now + 0.1
+	R.Status()
+	True(Printed("Fading of the target: faded to 45%, out of reach; looks by the clock: 9, last look 0.1 s ago."))
+	False(Printed("in the last fight"), "no fight yet")
+
+	-- A fight: its looks are counted by what they found.
+	M.SetCombat(true)
+	R.At(20)
+	R.At(60)
+	M.SetCombat(false)
+	R.At(60)
+	R.Status()
+	True(Printed("; in the last fight: within reach 4, out of reach 4, nothing could tell 0, chosen by the game 0."),
+		"kept after the fight, and the looks since are not added to it")
+	M.SetCombat(true)
+	M.Advance(0.25)
+	R.Status()
+	True(Printed("; in the last fight: within reach 0, out of reach 1, nothing could tell 0, chosen by the game 0."), "the next fight is counted afresh")
+	M.reachSealed = true
+	M.Advance(0.25)
+	R.Status()
+	True(Printed("Fading of the target: as the game chooses, by answers it seals; looks by the clock:"))
+	True(Printed("out of reach 1, nothing could tell 0, chosen by the game 1."))
+	M.reachSealed = false
+	M.SetCombat(false)
+
+	-- Someone no spell of the player's can tell about.
+	Target(R.Friend(30))
+	R.Status()
+	True(Printed("Fading of the target: no spell can tell: in full, or for a member of the group as the game judges it; looks by the clock:"))
+	-- No target any more: the frame is not up, whatever its last look found.
+	Target(nil)
+	R.Status()
+	True(Printed("Fading of the target: not on screen; looks by the clock:"))
+	Target(R.Friend(30))
+	-- The focus has a line of its own while its fading is on, and a frame with it off has none.
+	Focus(R.Enemy(60, { name = "Boar" }))
+	ns.db.units.target.range = false
+	ns.Refresh()
+	R.Status()
+	False(Printed("Fading of the target"), "switched off: no line")
+	True(Printed("Fading of the focus: faded to 45%, out of reach; looks by the clock: 0, last look 0.0 s ago."))
+	ns.db.farAlpha = 0.6
+	R.Status()
+	True(Printed("Fading of the focus: faded to 60%, out of reach;"), "as far as the setting says")
+	Equal(0, #ns.GetProblems())
+	Equal(0, #M.luaErrors)
 end)
 
 ---------------------------------------------------------------------------

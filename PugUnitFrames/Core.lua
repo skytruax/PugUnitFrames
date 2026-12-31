@@ -599,6 +599,15 @@ local function Status()
 	if measured then
 		ns.Print(L["Range of target and focus"] .. ": " .. reach .. ".")
 	end
+	-- And what the fading itself last came to, for each of the two frames that has it switched
+	-- on: the line above is what the game answers as the command is typed, this is what the
+	-- frame's own looks found, the last one and those of the last fight.
+	for _, kind in ipairs({ "target", "focus" }) do
+		local told, fading = ns.Try(ns.Elements.Range.FadeStatus, kind)
+		if told and fading then
+			ns.Print((kind == "target" and L["Fading of the target"] or L["Fading of the focus"]) .. ": " .. fading .. ".")
+		end
+	end
 	-- The target's raid mark, said apart as well: what the game answers and whether it is drawn.
 	local looked, mark = ns.Try(ns.Elements.Marks.Status)
 	if looked then

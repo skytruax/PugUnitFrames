@@ -228,6 +228,71 @@ M.reachSealed = false    -- a game that seals whether a spell reaches someone, w
 M.reachAsNumbers = false -- a game that answers 1 and 0, as the old function of that name did
 M.reachFails = false     -- asking whether a spell reaches someone raises an error
 M.reachOfUnseen = false  -- a game that answers by the distance also for someone it does not draw
+-- A game that has an answer only when asked one way: "target" (of the spell, with no unit named),
+-- "book" (of the spell's place in the spell book) or "bar" (of an action button that holds it).
+-- Asked any other way it answers nothing. nil: it answers every way, as documented.
+M.reachOnlyBy = nil
+M.reachMute = {}         -- [spell] = true: a spell the game has no answer about, whichever way it is asked
+M.reachWayAsks = { target = 0, book = 0, bar = 0 } -- how often it was asked each of the other ways
+M.bookFails = false      -- looking for a spell's place in the spell book raises an error
+M.bookSearches = 0       -- how often the spell book was searched for a spell's place
+M.bookRangeFails = false -- asking the spell book whether a spell reaches someone raises an error
+M.barFails = false       -- asking an action button whether it reaches someone raises an error
+M.barSearchFails = false -- searching the action bars for a spell raises an error
+M.bars = {}              -- [slot] = the spell on that action button
+M.barLooks = 0           -- how often the action bars were searched for a spell
+
+-- What the game answers about a spell and a unit, whichever way it is asked.
+local function ReachOf(spell, token)
+	local known, unit = M.spells[spell], M.units[token or "target"]
+	if not known or not known.reach or not M.knownSpells[spell] or not unit or M.reachMute[spell] then
+		return nil
+	end
+	-- Nobody has seen what the game answers about someone it does not draw: here, nothing.
+	if unit.visible == false and not M.reachOfUnseen then
+		return nil
+	end
+	local helps = unit.canAssist
+	if helps == nil then
+		helps = (unit.reaction or 4) >= 5 and not unit.canAttack
+	end
+	local answer
+	local fits = not unit.dead and not unit.ghost and ((known.harmful and unit.canAttack) or (known.helpful and helps) or false)
+	if fits then
+		local distance = unit.distance or 10
+		answer = distance <= known.reach and distance >= (known.near or 0)
+	elseif M.reachSaysNo then
+		answer = false
+	else
+		return nil
+	end
+	if M.reachAsNumbers then
+		answer = answer and 1 or 0
+	end
+	return SealIf(M.reachSealed, answer)
+end
+
+-- The spell book: every spell the player knows has a place in it, in the order of the spells'
+-- numbers, so a spell learned later can move the ones after it. A rank that is not the highest
+-- known of its name is hidden.
+local function BookOrder()
+	local order = {}
+	for spell in pairs(M.knownSpells) do
+		order[#order + 1] = spell
+	end
+	table.sort(order)
+	return order
+end
+
+local function HiddenInBook(spell)
+	local name = M.spells[spell] and M.spells[spell].name
+	for other in pairs(M.knownSpells) do
+		if other > spell and M.spells[other] and M.spells[other].name == name then
+			return true
+		end
+	end
+	return false
+end
 
 C_SpellBook = {
 	-- SecretArguments = "AllowedWhenUntainted": no sealed spell from addon code.
@@ -236,6 +301,73 @@ C_SpellBook = {
 		assert(type(spell) == "number", "IsSpellKnown needs a spell's number")
 		M.spellAsks = M.spellAsks + 1
 		return M.knownSpells[spell] == true
+	end,
+	-- "If found, returns the first slot position of a SpellBookItem matching the specified spell
+	-- and criteria" (MayReturnNothing). includeHidden: "search includes SpellBookItems that are
+	-- hidden from the SpellBook UI (ex: spells that have been replaced, ...)".
+	FindSpellBookSlotForSpell = function(spell, includeHidden)
+		Plain("C_SpellBook.FindSpellBookSlotForSpell", spell, includeHidden)
+		assert(type(spell) == "number", "FindSpellBookSlotForSpell needs a spell's number")
+		M.bookSearches = M.bookSearches + 1
+		if M.bookFails then
+			error("FindSpellBookSlotForSpell: the game would not look", 2)
+		end
+		if not M.knownSpells[spell] or (HiddenInBook(spell) and not includeHidden) then
+			return
+		end
+		for slot, held in ipairs(BookOrder()) do
+			if held == spell then
+				return slot, 0
+			end
+		end
+	end,
+	-- "Returns true if the current target is within range of the SpellBookIem; False if out of
+	-- range; Nil if range check was invalid".
+	IsSpellBookItemInRange = function(slot, bank, token)
+		Plain("C_SpellBook.IsSpellBookItemInRange", slot, bank, token)
+		assert(type(slot) == "number" and bank == 0, "IsSpellBookItemInRange needs a place in the spell book")
+		M.reachWayAsks.book = M.reachWayAsks.book + 1
+		if M.bookRangeFails then
+			error("IsSpellBookItemInRange: the game would not answer", 2)
+		end
+		if M.reachOnlyBy and M.reachOnlyBy ~= "book" then
+			return nil
+		end
+		return ReachOf(BookOrder()[slot], token)
+	end,
+}
+
+C_ActionBar = {
+	-- "Returns the list of action bar slots that contain a specified spell." (MayReturnNothing)
+	FindSpellActionButtons = function(spell)
+		assert(type(Unseal(spell)) == "number", "FindSpellActionButtons needs a spell's number")
+		M.barLooks = M.barLooks + 1
+		if M.barSearchFails then
+			error("FindSpellActionButtons: the game would not look", 2)
+		end
+		local slots = {}
+		for slot, held in pairs(M.bars) do
+			if held == spell then
+				slots[#slots + 1] = slot
+			end
+		end
+		table.sort(slots)
+		if #slots > 0 then
+			return slots
+		end
+	end,
+	-- RequiresValidActionSlot. "If nil, range cannot be determined (eg. no target is available)."
+	IsActionInRange = function(slot, token)
+		Plain("C_ActionBar.IsActionInRange", slot, token)
+		assert(type(slot) == "number" and slot >= 1 and slot <= 180, "IsActionInRange needs an action slot")
+		M.reachWayAsks.bar = M.reachWayAsks.bar + 1
+		if M.barFails then
+			error("IsActionInRange: the game would not answer", 2)
+		end
+		if not M.bars[slot] or (M.reachOnlyBy and M.reachOnlyBy ~= "bar") then
+			return nil
+		end
+		return ReachOf(M.bars[slot], token)
 	end,
 }
 
@@ -262,32 +394,17 @@ C_Spell = {
 	IsSpellInRange = function(spell, token)
 		M.reachAsks = M.reachAsks + 1
 		M.reachAsked[Unseal(spell)] = (M.reachAsked[Unseal(spell)] or 0) + 1
+		if token == nil then
+			M.reachWayAsks.target = M.reachWayAsks.target + 1
+		end
 		if M.reachFails then
 			error("IsSpellInRange: the game would not answer", 2)
 		end
-		local known, unit = M.spells[Unseal(spell)], M.units[Unseal(token or "target")]
-		if not known or not known.reach or not M.knownSpells[Unseal(spell)] or not unit then
+		-- With no unit named it is the player's target that is asked about.
+		if M.reachOnlyBy and (M.reachOnlyBy ~= "target" or token ~= nil) then
 			return nil
 		end
-		-- Nobody has seen what the game answers about someone it does not draw: here, nothing.
-		if unit.visible == false and not M.reachOfUnseen then
-			return nil
-		end
-		local answer
-		local fits = not unit.dead and not unit.ghost
-			and ((known.harmful and unit.canAttack) or (known.helpful and UnitCanAssist("player", token)) or false)
-		if fits then
-			local distance = unit.distance or 10
-			answer = distance <= known.reach and distance >= (known.near or 0)
-		elseif M.reachSaysNo then
-			answer = false
-		else
-			return nil
-		end
-		if M.reachAsNumbers then
-			answer = answer and 1 or 0
-		end
-		return SealIf(M.reachSealed, answer)
+		return ReachOf(Unseal(spell), Unseal(token))
 	end,
 }
 
