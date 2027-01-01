@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.3.27
+
+Changed, after a day of play with it:
+
+- **The mount zoom remembers both cameras exactly.** 0.3.26 moved the camera out by an amount when you mounted and back by the same amount when you dismounted, and the camera did not come back to where it had been. Now there are two cameras, and each is where you left it:
+    - **On foot:** wherever your camera stands. That is the baseline. A dismount returns to exactly that, whatever was done to the camera while you rode.
+    - **On a mount:** further out than your camera on foot by the slider's percent ("Zoom out by", Options > Toolbox). Every mount goes to exactly that place.
+- **Zoom by hand while mounted and that is your mount camera from then on.** When you dismount, how far out the camera stood is taken as a percent of your camera on foot, and the slider shows it. So the mount camera can be chosen with the slider or simply by zooming on the mount. A camera pulled in to where it stands on foot, or closer, is taken for a look around and changes nothing.
+- The percent is of the camera on foot: choose another camera on foot and the mount camera goes with it.
+- The slider now goes to 100% (it went to 50%).
+
+Good to know:
+
+- The camera is sent to a place and measured, and put right if it is not there. It no longer counts on the game moving it exactly as far as it is asked to.
+- A camera already as far out as the game allows still cannot go further ("Max Camera Distance", Options > Controls).
+- For a second after you mount or dismount the camera is the addon's: a zoom of your own in that second is undone by the glide.
+- The line "Zoom out while mounted" of `/pug status` says where the camera stood on foot, where it was sent for the mount, where it is now and how the last glide ended. That is the line to send if a camera is not where it should be.
+
 ## v0.3.26
 
 New:

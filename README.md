@@ -181,8 +181,9 @@ Frames are protected by the game while you fight: they can be moved, sized, swit
 out of combat. A change made in a fight is kept and happens when the fight ends.
 
 The options have a third page, **Toolbox**, for small helpers that are not about unit frames. So
-far it holds one: the camera glides out by a percent of your choosing while you are mounted, and
-back when you dismount. It starts switched off.
+far it holds one, a second camera for riding: on a mount the camera glides out to a percent
+further than your camera on foot, and a dismount glides it back to exactly where it stood. It
+starts switched off.
 
 ## How it is built
 

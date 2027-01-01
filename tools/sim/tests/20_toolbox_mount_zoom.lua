@@ -1,7 +1,7 @@
--- Against Blizzard's own interface code: the toolbox of 0.3.26. Its page in the game's settings
--- window, with the game's own slider (the one with a stepper at each end) for the percent; and
--- the camera moved out on a mount and back at the dismount, frame by frame, on the game's own
--- timers and updates.
+-- Against Blizzard's own interface code: the toolbox of 0.3.26, and its two cameras as 0.3.27
+-- keeps them. Its page in the game's settings window, with the game's own slider (the one with
+-- a stepper at each end) for the percent; and the camera sent to the mount's place and back to
+-- the one it had on foot, frame by frame, on the game's own timers and updates.
 --
 -- What the simulator answers for a mount and a camera says nothing about the game, so the test
 -- answers that itself and puts the simulator's own functions back afterwards.
@@ -63,7 +63,7 @@ test("the toolbox has a page of its own, with the game's slider for the mount zo
 	assertNotNil(slider, "the game has its slider with steppers")
 	local low, high = slider.Slider:GetMinMaxValues()
 	assertEquals(1, low)
-	assertEquals(50, high)
+	assertEquals(100, high)
 	assertAlmostEquals(1, slider.Slider:GetValueStep(), 0.0001)
 	assertAlmostEquals(10, slider.Slider:GetValue(), 0.0001)
 	assertTrue(slider.RightText:IsShown())
@@ -78,7 +78,12 @@ test("the toolbox has a page of its own, with the game's slider for the mount zo
 	assertEquals(25, ns.db.mountZoomPercent)
 	assertEquals("25%", slider.RightText:GetText())
 	slider.Slider:SetValue(500)
-	assertEquals(50, ns.db.mountZoomPercent, "never past its end")
+	assertEquals(100, ns.db.mountZoomPercent, "never past its end")
+	-- A percent that is not whole (one taken from the camera) is shown and left as it is.
+	ns.db.mountZoomPercent = 18.5
+	ns.Options.Sync()
+	assertEquals("19%", slider.RightText:GetText())
+	assertAlmostEquals(18.5, ns.db.mountZoomPercent, 0.0001)
 	-- A setting changed elsewhere shows on the page.
 	ns.db.mountZoomPercent = 40
 	ns.Options.Sync()
@@ -95,14 +100,15 @@ test("the toolbox has a page of its own, with the game's slider for the mount zo
 	NoProblems()
 end)
 
-test("mounting glides the camera out by the percent and dismounting glides it back", function()
+test("mounting glides the camera to the mount's place and dismounting glides it back to the one it had on foot", function()
 	local zoom, percent = ns.db.mountZoom, ns.db.mountZoomPercent
 	local real = { IsMounted = IsMounted, GetCameraZoom = GetCameraZoom, CameraZoomIn = CameraZoomIn, CameraZoomOut = CameraZoomOut }
-	local mounted, distance, steps = false, 20, 0
+	-- A camera that goes a little further than it is asked to, as a game may.
+	local mounted, distance, steps, further = false, 20, 0, 1.25
 	IsMounted = function() return mounted end
 	GetCameraZoom = function() return distance end
-	CameraZoomOut = function(by) distance, steps = distance + by, steps + 1 end
-	CameraZoomIn = function(by) distance, steps = distance - by, steps + 1 end
+	CameraZoomOut = function(by) distance, steps = distance + by * further, steps + 1 end
+	CameraZoomIn = function(by) distance, steps = distance - by * further, steps + 1 end
 	local function Mount(now)
 		mounted = now
 		A_Admin.FireEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
@@ -120,25 +126,42 @@ test("mounting glides the camera out by the percent and dismounting glides it ba
 	Mount(true)
 	Frames(0.5)
 	assertTrue(distance > 20.5 and distance < 21.5, "half a second on, about half of the way: " .. distance)
-	Frames(0.7)
-	assertAlmostEquals(22, distance, 0.001)
+	Frames(1.5)
+	assertAlmostEquals(22, distance, 0.0051)
 	assertTrue(steps >= 15, "in many small steps: " .. steps)
 	local line = StatusLine("Zoom out while mounted")
-	assertNotNil(line:find("on, 10%; mounted; out by 2.0 from 20.0; the camera is at 22.0", 1, true), line)
+	assertNotNil(line:find("on, 10%; mounted; the camera on foot stood at 20.0; for the mount it was sent to 22.0; the camera is at 22.0", 1, true), line)
 
-	-- The percent is followed on the mount.
+	-- The percent is followed on the mount, and it is a percent of the camera on foot.
 	ns.db.mountZoomPercent = 25
 	ns.Refresh()
-	Frames(1.2)
-	assertAlmostEquals(25, distance, 0.001)
+	Frames(2)
+	assertAlmostEquals(25, distance, 0.0051)
 
 	Mount(false)
 	Frames(0.5)
 	assertTrue(distance > 21.5 and distance < 23.5, "half of the way back: " .. distance)
-	Frames(0.7)
-	assertAlmostEquals(20, distance, 0.001)
+	Frames(1.5)
+	assertAlmostEquals(20, distance, 0.0051)
 	line = StatusLine("Zoom out while mounted")
-	assertNotNil(line:find("not mounted; the camera is at 20.0; at the last dismount 5.0 of the 5.0 put on it was still there", 1, true), line)
+	assertNotNil(line:find("not mounted; the camera is at 20.0; the last glide was to 20.0 and ended at 20.0", 1, true), line)
+
+	-- The player pushes the camera out on the mount: the dismount goes back to the camera on
+	-- foot all the same, and the next mount has the camera the player chose.
+	Mount(true)
+	Frames(2)
+	assertAlmostEquals(25, distance, 0.0051)
+	distance = 27
+	Mount(false)
+	Frames(2)
+	assertAlmostEquals(20, distance, 0.0051)
+	assertAlmostEquals(35, ns.db.mountZoomPercent, 0.03)
+	Mount(true)
+	Frames(2)
+	assertAlmostEquals(27, distance, 0.0051)
+	Mount(false)
+	Frames(2)
+	assertAlmostEquals(20, distance, 0.0051)
 
 	IsMounted, GetCameraZoom, CameraZoomIn, CameraZoomOut = real.IsMounted, real.GetCameraZoom, real.CameraZoomIn, real.CameraZoomOut
 	ns.db.mountZoom, ns.db.mountZoomPercent = zoom, percent

@@ -52,8 +52,8 @@ Defaults.GENERAL_SPEC = {
 	tooltips = Choice("always", "calm", "never"), -- the game's unit tooltip when the mouse is over a frame; calm = out of combat
 	hideAll = Bool(),      -- the game's own frames stay hidden also where ours for them is switched off
 	-- the toolbox (Toolbox.lua): helpers that are not about unit frames, each off unless asked for
-	mountZoom = Bool(),                 -- the camera moves out while the player is mounted
-	mountZoomPercent = Number(1, 50, 1), -- by this share of how far away it is
+	mountZoom = Bool(),                  -- the camera stands further out while the player is mounted
+	mountZoomPercent = Number(1, 100, 1), -- by this percent of where it stands on foot; not always a whole number: a camera the player chose by hand on a mount is kept as it is
 }
 Defaults.GENERAL_ORDER = {
 	"theme", "texture", "font", "fontSize", "outline", "shadows", "smooth", "alpha", "farAlpha", "tooltips",

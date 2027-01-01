@@ -95,7 +95,7 @@ local function NumberText(key, value)
 	if AS_PERCENT[key] then
 		return ("%d%%"):format(value * 100 + 0.5)
 	elseif IN_PERCENT[key] then
-		return ("%d%%"):format(value)
+		return ("%d%%"):format(math.floor(value + 0.5))
 	end
 	return ("%d"):format(value)
 end
@@ -220,10 +220,12 @@ local function MakeSlider(panel, key, spec, get, set)
 			return NumberText(key, OnGrid(value))
 		end,
 	})
-	-- The game calls this with whoever registered it first, then the value.
+	-- The game calls this with whoever registered it first, then the value. A setting that
+	-- lies between two steps (a percent taken from the camera, say) is shown at the nearer one
+	-- and left as it is: only a move to another step sets it.
 	slider:RegisterCallback(Game.Event.OnValueChanged, function(_, value)
 		value = OnGrid(value)
-		if value ~= get() then
+		if value ~= OnGrid(get()) then
 			ns.Try(set, value)
 		end
 	end, row)
@@ -556,9 +558,9 @@ local function BuildToolbox(panel)
 	note:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, y - 6)
 	note:SetWidth(PAGE_WIDTH - 24)
 	note:SetJustifyH("LEFT")
-	-- The second sentence names the game's own setting by the name the game gives it.
-	note:SetText(L["The camera glides out when you mount and back in by the same amount when you dismount."] .. " "
-		.. L["A camera that is already as far out as the game allows stays where it is (the game's setting: %s)."]:format(MAX_FOLLOW_DIST or "Max Camera Distance"))
+	-- The last sentence names the game's own setting by the name the game gives it.
+	note:SetText(L["On a mount the camera stands further out than your camera on foot by this percent. Mounting and dismounting glide between the two, and each is remembered exactly."] .. " "
+		.. L["Zoom by hand while mounted and that becomes the percent. A camera already as far out as the game allows goes no further (the game's setting: %s)."]:format(MAX_FOLLOW_DIST or "Max Camera Distance"))
 	toolbox.note = note
 end
 

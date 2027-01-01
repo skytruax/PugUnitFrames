@@ -78,7 +78,12 @@ local M = {
 	-- The camera: how far away it is, how far the game lets it, every zoom it was asked for
 	-- ({ by =, at = }, out above nought), and what can be wrong with it: `refused`, the game
 	-- refuses an addon's zoom with its event and does nothing; `fails`, a zoom raises an error.
-	camera = { distance = 20, farthest = 39, calls = {}, refused = false, fails = false },
+	-- What nothing documents, and a game may do any of: `scale`, how far the camera goes for an
+	-- amount of one (a number, or a function of where it stands); `speed`, yards a second at
+	-- which it closes on where it was sent (false: it is there at once), with `ahead` what it
+	-- still has to go; `says`, whether the game answers with where the camera is or with where
+	-- it is going.
+	camera = { distance = 20, farthest = 39, calls = {}, refused = false, fails = false, scale = 1, speed = false, ahead = 0, says = "is" },
 	padLabels = false,     -- how the controller in use is lettered: "Letters", "Shapes" or "Reverse" (Nintendo); false without one
 	padBlind = false,      -- the game answers no for every controller button asked about as a key (IsKeyDown)
 	padMisnamed = false,   -- the game's numbers do not lead back to the names it gave them
@@ -2417,6 +2422,13 @@ end
 -- Lets `seconds` pass: frames on screen get their OnUpdate, and timers that have come due run.
 function M.Advance(seconds)
 	M.now = M.now + seconds
+	-- A camera that takes its time closes on where it was sent before anybody looks at it.
+	local camera = M.camera
+	if camera.speed and camera.ahead ~= 0 then
+		local step = math.min(math.abs(camera.ahead), camera.speed * seconds)
+		local toward = camera.ahead > 0 and step or -step
+		camera.distance, camera.ahead = camera.distance + toward, camera.ahead - toward
+	end
 	for _, frame in ipairs(M.frames) do
 		if frame.scripts.OnUpdate and frame:IsVisible() then
 			frame.scripts.OnUpdate(frame, seconds)
@@ -3761,7 +3773,14 @@ end
 
 -- How far away the camera is, and the two calls that move it: by an amount, never past the ends.
 -- A zoom the game refuses does nothing and is announced with its event, in the middle of the call.
-function GetCameraZoom() return M.camera.distance end
+function GetCameraZoom()
+	local camera = M.camera
+	return camera.says == "going" and camera.distance + camera.ahead or camera.distance
+end
+-- The player's own hand on the wheel: the camera stands there at once.
+function M.CameraTo(distance)
+	M.camera.distance, M.camera.ahead = distance, 0
+end
 local function Zoom(name, direction, amount)
 	Plain(name, amount)
 	if type(amount) ~= "number" or amount ~= amount or amount < 0 then
@@ -3776,7 +3795,14 @@ local function Zoom(name, direction, amount)
 		M.Fire("ADDON_ACTION_FORBIDDEN", "PugUnitFrames", "UNKNOWN()")
 		return
 	end
-	camera.distance = math.max(0, math.min(camera.farthest, camera.distance + direction * amount))
+	-- Where it is sent counts from where it was going, not from where it has got to.
+	local scale = type(camera.scale) == "function" and camera.scale(camera.distance + camera.ahead) or camera.scale
+	local going = math.max(0, math.min(camera.farthest, camera.distance + camera.ahead + direction * amount * scale))
+	if camera.speed then
+		camera.ahead = going - camera.distance
+	else
+		camera.distance, camera.ahead = going, 0
+	end
 	camera.calls[#camera.calls + 1] = { by = direction * amount, at = M.now }
 end
 function CameraZoomOut(amount) Zoom("CameraZoomOut", 1, amount) end
